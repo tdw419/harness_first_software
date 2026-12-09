@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -9,6 +10,8 @@ from harness_first.pipeline.receipt import (
     make_receipt,
     redact,
 )
+
+HOME = os.path.expanduser("~")
 
 
 def test_redact_strips_secret_keys_recursively():
@@ -22,8 +25,9 @@ def test_redact_strips_secret_keys_recursively():
 
 
 def test_redact_scrubs_home_paths():
-    out = redact("trace at /home/alice/.config/app/cache.json")
-    assert "/home/alice" not in out
+    # exercise the scrub against the runtime user's real home directory
+    out = redact(f"trace at {HOME}/.config/app/cache.json")
+    assert HOME not in out
     assert out.startswith("trace at ~/.config")
 
 
@@ -34,7 +38,7 @@ def test_invariants_reject_structured_values():
 
 def test_action_name_only_law():
     with pytest.raises(ReceiptError, match="name-only law"):
-        make_receipt("symptom", {}, ["import_itunes_xml", "/home/alice/music/f.mp3"])
+        make_receipt("symptom", {}, ["import_itunes_xml", f"{HOME}/music/f.mp3"])
 
 
 def test_rings_are_capped():
@@ -64,13 +68,13 @@ def test_ui_snapshot_redacted_and_capped():
 
 def test_full_receipt_json_is_safe():
     receipt = make_receipt(
-        "imported ratings but no stars; cache at /home/alice/x",
+        f"imported ratings but no stars; cache at {HOME}/x",
         {"cache_path_is_set": False, "rated_count": 0},
         ["import_itunes_xml", "render_table"],
-        error_ring=["error mentioning /home/alice/secret_key.txt"],
+        error_ring=[f"error mentioning {HOME}/secret_key.txt"],
     )
     text = receipt.to_json()
-    assert "/home/alice" not in text
+    assert HOME not in text
     data = json.loads(text)
     assert data["invariants"]["cache_path_is_set"] is False
 
