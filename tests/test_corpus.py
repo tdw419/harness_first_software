@@ -63,9 +63,12 @@ def test_mark_applied_appends_event_record(corpus_on):
 
 def test_disabled_capture_raises_oserror(monkeypatch, tmp_path):
     monkeypatch.setenv("HFS_CORPUS", "0")
+    # never assert against the real ~/.config corpus — a live run may
+    # have legitimately created it; point the paths at the tmp dir
+    monkeypatch.setenv("HFS_CORPUS_PATH", str(tmp_path / "corpus.jsonl"))
     with pytest.raises(OSError):
         append_record({"x": 1}, accepted=True)
-    assert not corpus_paths()[0].exists()
+    assert not (tmp_path / "corpus.jsonl").exists()
 
 
 def test_corpus_paths_default_under_config_home(monkeypatch):
