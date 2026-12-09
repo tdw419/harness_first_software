@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-09  
 **Reference Implementation:** xTunes (`itunes_for_linux`) Phase-Q (`x28–x31`)  
-**Companion Research:** [Inside-Out AI Harness Architecture Research.md](file:///home/jericho/zion/docs/research/Inside-Out%20AI%20Harness%20Architecture%20Research.md)
+**Companion Research:** *Inside-Out AI Harness Architecture Research.md* (internal companion research doc)
 
 ---
 
@@ -70,7 +70,7 @@ A common mistake is hooking only `sys.excepthook` or `root.report_callback_excep
 
 For example, in xTunes (`bc1f519`), importing 7,464 ratings from `iTunes Music Library.xml` succeeded silently, yet zero stars appeared on screen. There was no traceback — `iTunesApp` had simply started with `cache_path=None`, so `Library._load_cache()` returned early without reading `~/.config/itunes_for_linux/cache.json`.
 
-To catch both **crashes** and **silent logic bugs**, Stage 1 ([bug_receipt.py](file:///home/jericho/projects/zion/projects/itunes_for_linux/src/itunes_for_linux/bug_receipt.py), landed in `9d2275a`) uses two triggers feeding one pinned JSON schema (`<config_dir>/last_bug_receipt.json`):
+To catch both **crashes** and **silent logic bugs**, Stage 1 (`bug_receipt.py`, landed in `9d2275a`) uses two triggers feeding one pinned JSON schema (`<config_dir>/last_bug_receipt.json`):
 
 1. **Automatic Exception Capture:** Extends the existing Tk `report_callback_exception` closure (`_capture_cb_exc` in `app.py`) to record `_last_cb_exc` alongside the 5-entry `_error_ring` — never clobbering existing telemetry.
 2. **Manual Symptom Capture (`Help → Diagnose / Fix a Bug...`):** Lets the user describe what looks wrong in plain English when no crash occurred.
@@ -95,7 +95,7 @@ To catch both **crashes** and **silent logic bugs**, Stage 1 ([bug_receipt.py](f
 
 ## 3. Stage 2: Scoped, Dual-Mode LLM Diagnosis
 
-Stage 2 ([llm_client.py](file:///home/jericho/projects/zion/projects/itunes_for_linux/src/itunes_for_linux/llm_client.py), landed in `4284dbd`) turns a redacted receipt into a machine-verifiable fix proposal without adding third-party dependencies or blocking the UI.
+Stage 2 (`llm_client.py`, landed in `4284dbd`) turns a redacted receipt into a machine-verifiable fix proposal without adding third-party dependencies or blocking the UI.
 
 ### Dual-Mode Transport (Zero New Dependencies)
 - **OpenAI-compatible HTTP mode (stdlib `urllib.request`):** Configured purely via environment variables (`XTUNES_LLM_URL`, `XTUNES_LLM_KEY`, `XTUNES_LLM_MODEL`), defaulting to local Ollama (`http://localhost:11434/v1`) and supporting LM Studio, OpenRouter, or OpenAI. Uses `stream: false`, low temperature (`0.2`), explicit timeout, and a single retry on transient transport errors.
@@ -196,7 +196,7 @@ Here is how this exact pipeline diagnoses and fixes a silent bug end-to-end (bas
 
 ## 7. Choosing the Right AI Self-Modification Architecture
 
-This pattern sits cleanly between **Outside-In autonomous factories** and **Inside-Out self-hosting shells** (see [Inside-Out AI Harness Architecture Research.md](file:///home/jericho/zion/docs/research/Inside-Out%20AI%20Harness%20Architecture%20Research.md)):
+This pattern sits cleanly between **Outside-In autonomous factories** and **Inside-Out self-hosting shells** (see the *Inside-Out AI Harness Architecture Research* companion doc):
 
 | Architecture | Best Fit | Live Hot-Swap? | Verification Model | Primary Hazard Mitigated |
 |---|---|---|---|---|
