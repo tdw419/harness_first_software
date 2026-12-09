@@ -5,6 +5,9 @@ description = "Two-tier agentic harness: frozen model-agnostic core (T1) + sandb
 requires-python = ">=3.11"
 dependencies = []
 
+[project.scripts]
+harness-first-gui = "harness_first.gui.app:main"
+
 [dependency-groups]
 dev = ["pytest>=8"]
 

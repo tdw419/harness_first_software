@@ -1,6 +1,7 @@
 import subprocess
 
 import pytest
+import tkinter as tk
 
 from harness_first.pipeline.verifier import WorktreeVerifier
 
@@ -94,7 +95,7 @@ def tk_root():
     yield root
     try:
         root.destroy()
-    except tk.TclError:  # noqa: F821 — tk is imported inside the try above
+    except tk.TclError:
         pass
 
 

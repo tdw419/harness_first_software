@@ -71,7 +71,7 @@ def test_done_failed_keeps_gate_locked(tk_root):
         app._drain_events()
         assert str(app.apply_btn["state"]) == "disabled"
         assert "red" in app.status_var.get()
-        assert "not landable" in app.diff.get("1.0", "end")
+        assert "nothing is landable" in app.diff.get("1.0", "end")
     finally:
         app.close()
 

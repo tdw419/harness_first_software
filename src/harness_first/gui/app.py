@@ -302,7 +302,7 @@ class HarnessGui:
             self._set_text(
                 self.diff,
                 f"verification failed at gate '{card.verification.failed_gate}' "
-                "— no diff is landable")
+                "— nothing is landable")
             self._set_status(
                 f"verification FAILED at '{card.verification.failed_gate}' — "
                 "review the proof pane")

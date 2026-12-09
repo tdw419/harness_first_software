@@ -205,6 +205,27 @@ if card.verification.ok:
     # result.detail -> "atomic commit abc123 — undo with git revert abc123"
 ```
 
+## GUI: prompt an LLM to start the build
+
+`harness-first-gui` (or `uv run python -m harness_first.gui.app`) opens a
+Tk console that drives the whole Phase-Q pipeline:
+
+1. Pick a target git repo.
+2. Describe the bug (this becomes a redacted BugReceipt; add suspect
+   module paths to scope what the model sees).
+3. **Diagnose with LLM** — receipt → scoped prompt → LLM → two-block
+   proposal → 3-gate worktree verification, all on a background thread
+   (never the Tk mainloop; Cancel is cooperative).
+4. The proof pane shows gate results + honest net-isolation; Apply stays
+   locked until all three gates pass.
+5. **Apply** is the human gate — core scope lands as one atomic
+   `fix(ai-apply)` commit (undo = `git revert`); Discard never lands.
+
+No LLM? Paste any model's two-block proposal directly and hit
+**Verify pasted proposal** — the judge is model-agnostic. Config stays in
+env vars (`HFS_LLM_URL` / `HFS_LLM_KEY` / `HFS_LLM_MODEL`, default local
+Ollama); the key is never displayed or stored.
+
 ## Verify
 
 ```
