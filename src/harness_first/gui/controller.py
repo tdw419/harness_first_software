@@ -12,16 +12,21 @@ offline use) can supply any callable with the same shape as
 """
 from __future__ import annotations
 
+import shlex
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
+from ..pipeline.corpus import append_record
 from ..pipeline.llm import (
     LLMConfig,
     LLMError,
+    PROMPT_CAP,
     build_bugfix_prompt,
     complete,
+    complete_cli,
+    generator_workdir,
     resolve_config,
 )
 from ..pipeline.pipeline import DiffCard, PatchPipeline
@@ -30,9 +35,20 @@ from ..pipeline.receipt import DESCRIPTION_CAP, make_receipt
 from ..pipeline.verifier import WorktreeVerifier
 
 ProgressFn = Callable[[str], None]
-CompleteFn = Callable[[LLMConfig, str, "str | None"], str]
+CompleteFn = Callable[..., str]  # (config, prompt, key=None, workdir=None)
 
 MODULE_SRC_CAP = 20_000
+
+# Shown to CLI generators only: they run INSIDE a throwaway worktree and
+# must know that exploring is welcome but the two-block output is the
+# only deliverable — their edits to the worktree are discarded.
+GENERATOR_ENV_NOTE = (
+    "GENERATOR ENVIRONMENT: your cwd is a throwaway detached git worktree "
+    "of the target repo at HEAD. You MAY inspect files, run the tests, and "
+    "read git history to understand the bug — but every change you make "
+    "there is discarded. Your FINAL OUTPUT must still be exactly the two "
+    "fenced blocks (```test and ```patch). The tests judge you."
+)
 
 
 @dataclass
@@ -43,6 +59,11 @@ class DiagnosisOutcome:
     llm_raw: str = ""
     error: str | None = None
     cancelled: bool = False
+    suspect_modules: list[str] = field(default_factory=list)
+    receipt_json: str = ""
+    prompt: str = ""
+    generator: str = ""
+    corpus_ref: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -101,19 +122,47 @@ def diagnose_from_symptom(
         return outcome
     cfg = llm_config or resolve_config()
     fn = complete_fn or complete
+    is_cli = bool(getattr(cfg, "command", ""))
+    generator = (shlex.split(cfg.command)[0] if is_cli
+                 else f"{cfg.model} @ {cfg.url}")
     try:
         progress("building redacted bug receipt")
         receipt = make_receipt(symptom[:DESCRIPTION_CAP], {}, [])
         modules = _read_modules(outcome.repo, suspect_modules)
-        progress(f"prompting {cfg.model} @ {cfg.url}")
+        progress(f"prompting {generator}")
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
-        raw = fn(cfg, prompt, llm_key)
+        if is_cli:
+            prompt = prompt + "\n\n" + GENERATOR_ENV_NOTE
+            if len(prompt) > PROMPT_CAP:
+                raise LLMError(
+                    f"prompt exceeds {PROMPT_CAP} chars after generator note")
+        outcome.suspect_modules = list(suspect_modules)
+        outcome.receipt_json = receipt.to_json()
+        outcome.prompt = prompt
+        outcome.generator = generator
+        if cancel.is_set():
+            outcome.cancelled = True
+            return outcome
+        if is_cli:
+            # CLI generators never touch the real repo: they get a
+            # throwaway detached worktree; complete_fn (if injected)
+            # must accept the workdir kwarg.
+            with generator_workdir(outcome.repo) as gen_dir:
+                if complete_fn is None:
+                    raw = complete_cli(cfg, prompt, gen_dir, cancel=cancel)
+                else:
+                    raw = fn(cfg, prompt, llm_key, workdir=gen_dir)
+        else:
+            raw = fn(cfg, prompt, llm_key)
         outcome.llm_raw = raw
         if cancel.is_set():
             outcome.cancelled = True
             return outcome
     except Exception as exc:  # noqa: BLE001 — surfaced to the UI, never raised
-        outcome.error = f"{type(exc).__name__}: {exc}"
+        if cancel.is_set():
+            outcome.cancelled = True
+        else:
+            outcome.error = f"{type(exc).__name__}: {exc}"
         return outcome
     return _judge(outcome, raw, progress, timeout_s)
 
@@ -154,6 +203,34 @@ def _judge(
             progress(f"verification PASSED ({card.scope.value} scope)")
         else:
             progress(f"verification FAILED at gate '{card.verification.failed_gate}'")
+        _corpus_log(outcome)
     except Exception as exc:  # noqa: BLE001 — surfaced to the UI
         outcome.error = f"{type(exc).__name__}: {exc}"
     return outcome
+
+
+def _corpus_log(outcome: DiagnosisOutcome) -> None:
+    """Persist the judged proposal as training data (accepted -> corpus,
+    rejected -> rejected.jsonl for future DPO pairs). Capture must never
+    break judging — every failure is swallowed."""
+    card = outcome.card
+    if card is None:
+        return
+    try:
+        v = card.verification
+        _, stamp = append_record({
+            "generator": outcome.generator or "pasted",
+            "suspect_modules": outcome.suspect_modules,
+            "receipt": outcome.receipt_json,
+            "prompt": outcome.prompt,
+            "llm_raw": outcome.llm_raw,
+            "test_code": card.proposal.test_code,
+            "patch_diff": card.proposal.patch_diff,
+            "scope": card.scope.value,
+            "ok": v.ok,
+            "failed_gate": v.failed_gate,
+            "net_isolation": v.net_isolation,
+        }, accepted=v.ok)
+        outcome.corpus_ref = stamp
+    except OSError:
+        pass

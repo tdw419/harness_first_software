@@ -295,3 +295,103 @@ def test_test_connection_button_reports_to_status(tk_root, tmp_path):
         assert "connection FAILED" in app.status_var.get()
     finally:
         app.close()
+
+
+# -- Generator–Gate: kind toggle, CLI presets, discovery binding --------------
+
+def test_cli_preset_fills_command_and_toggles_fields(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("Hermes (CLI)")
+        app._on_preset()
+        assert app.command_var.get() == "hermes -z {prompt}"
+        assert str(app.url_entry.cget("state")) == "disabled"
+        assert str(app.key_entry.cget("state")) == "disabled"
+        assert str(app.command_entry.cget("state")) == "normal"
+        cfg = app._current_config()
+        assert cfg.command == "hermes -z {prompt}"
+        assert cfg.model == "hermes"
+        app.provider_combo.set("Ollama (local)")
+        app._on_preset()
+        assert str(app.url_entry.cget("state")) == "normal"
+        assert str(app.command_entry.cget("state")) == "disabled"
+    finally:
+        app.close()
+
+
+def test_save_settings_persists_cli_kind_and_command(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("Codex (CLI)")
+        app._on_preset()
+        app._on_save_settings()
+        loaded = app.store.load()
+        assert loaded.kind == "cli"
+        assert loaded.command == "codex exec {prompt}"
+    finally:
+        app.close()
+
+
+def test_cli_test_connection_is_zero_token_probe(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("Hermes (CLI)")
+        app._on_preset()
+        app._on_test_connection()
+        deadline = __import__("time").time() + 30
+        while __import__("time").time() < deadline:
+            app.root.update()
+            __import__("time").sleep(0.02)
+            if "connection" in app.status_var.get():
+                break
+        # hermes is installed on this machine; probe must NOT say FAILED
+        assert "connection OK" in app.status_var.get()
+        assert "hermes available" in app.status_var.get()
+        assert "LLM: hermes (CLI" in app.llm_banner.cget("text")
+    finally:
+        app.close()
+
+
+def test_cli_test_connection_reports_missing_binary(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("Custom CLI")
+        app._on_preset()
+        app.command_var.set("definitely-not-a-real-binary-xyz {prompt}")
+        app._on_test_connection()
+        deadline = __import__("time").time() + 30
+        while __import__("time").time() < deadline:
+            app.root.update()
+            __import__("time").sleep(0.02)
+            if "connection" in app.status_var.get():
+                break
+        assert "connection FAILED" in app.status_var.get()
+        assert "not found on PATH" in app.status_var.get()
+    finally:
+        app.close()
+
+
+def test_bind_discovered_rewrites_preset_commands_with_absolute_paths(
+        tk_root, tmp_path, monkeypatch):
+    import harness_first.gui.app as app_mod
+    fake_hermes = "/opt/fakebin/hermes"
+    fake = [{"name": "hermes", "path": fake_hermes, "version": "v9"}]
+    monkeypatch.setitem(app_mod.PRESETS, "Hermes (CLI)",
+                        dict(app_mod.PRESETS["Hermes (CLI)"]))
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app._bind_discovered(fake)
+        assert (app_mod.PRESETS["Hermes (CLI)"]["command"]
+                == f"{fake_hermes} -z {{prompt}}")
+        assert "installed:" in app.discovered_label.cget("text")
+    finally:
+        app.close()
+
+
+def test_bind_discovered_empty_results_shows_not_found_note(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app._bind_discovered([])
+        assert "no installed harnesses found" in app.discovered_label.cget("text")
+    finally:
+        app.close()

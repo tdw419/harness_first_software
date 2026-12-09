@@ -104,6 +104,12 @@ def verifier(repo):
     return WorktreeVerifier(repo, timeout_s=90)
 
 
+@pytest.fixture(autouse=True)
+def _corpus_capture_off(monkeypatch):
+    """Corpus tests opt back in via their own monkeypatch.setenv."""
+    monkeypatch.setenv("HFS_CORPUS", "0")
+
+
 # --- Tk (skill law: ONE session-scoped root; tests never build their own) ---
 
 @pytest.fixture(scope="session")

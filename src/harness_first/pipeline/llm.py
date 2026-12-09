@@ -17,14 +17,25 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterator
 
 DEFAULT_URL = "http://localhost:11434/v1"
 DEFAULT_MODEL = "qwen2.5-coder:14b-64k"
 PROMPT_CAP = 60_000
+CLI_TIMEOUT_S = 300.0
+# Linux MAX_ARG_STRLEN is 131072 bytes per argv entry; substitute {prompt}
+# as an argument only well under it, else fall back to stdin.
+ARG_PROMPT_LIMIT = 100_000
 
 SYSTEM_BUGFIX_PROMPT = (
     "You are a bug-fixing agent bound by the Outside-In contract:\n"
@@ -49,9 +60,11 @@ class LLMConfig:
     url: str
     model: str
     key_present: bool   # NEVER the raw key — existence only
+    command: str = ""   # non-empty => CLI generator (installed agent)
 
     def describe(self) -> dict:
-        return {"url": self.url, "model": self.model, "key_present": self.key_present}
+        return {"url": self.url, "model": self.model,
+                "key_present": self.key_present, "is_cli": bool(self.command)}
 
 
 def resolve_config(env: dict[str, str] | None = None) -> LLMConfig:
@@ -60,6 +73,7 @@ def resolve_config(env: dict[str, str] | None = None) -> LLMConfig:
         url=e.get("HFS_LLM_URL", DEFAULT_URL),
         model=e.get("HFS_LLM_MODEL", DEFAULT_MODEL),
         key_present=bool(e.get("HFS_LLM_KEY")),
+        command=e.get("HFS_LLM_COMMAND", ""),
     )
 
 
@@ -145,3 +159,130 @@ def complete(config: LLMConfig, prompt: str, key: str | None = None,
             if attempt == 1:
                 time.sleep(1.0)
     raise LLMError(f"LLM transport failed after retry: {last_error}")
+
+
+# -- CLI generator transport (installed agents: hermes/codex/claude/…) -------
+#
+# Generator–Gate: a stateful coding agent is a far smarter proposer than a
+# stateless completion, but it is equally untrusted. It runs with cwd in a
+# THROWAWAY detached worktree (full read/test powers, zero contact with
+# the real repo), and whatever it prints is judged by the same gates.
+
+def apply_command_template(template: str, prompt: str) -> tuple[list[str], str]:
+    """Split the template FIRST, then substitute — prompt content must
+    never pass through a shell or re-quoting. Returns (argv, stdin_text):
+    templates containing a {prompt} token take the prompt as an argument
+    (size-bounded), all others receive it on stdin."""
+    try:
+        argv = shlex.split(template)
+    except ValueError as exc:
+        raise LLMError(f"bad CLI command template: {exc}") from None
+    if not argv:
+        raise LLMError("empty CLI command template")
+    if any("{prompt}" in arg for arg in argv):
+        if len(prompt.encode("utf-8", "replace")) > ARG_PROMPT_LIMIT:
+            raise LLMError(
+                f"prompt too large for {argv[0]} argument substitution "
+                f"(> {ARG_PROMPT_LIMIT} bytes); use a stdin template")
+        argv = [arg.replace("{prompt}", prompt) if "{prompt}" in arg else arg
+                for arg in argv]
+        return argv, ""
+    return argv, prompt
+
+
+@contextmanager
+def generator_workdir(repo: str | Path) -> Iterator[str]:
+    """Throwaway detached git worktree for a CLI generator. The agent can
+    read the tree, run pytest, and dig through git log at HEAD — while the
+    real repo stays byte-identical until the human gate. Non-git dirs get
+    a plain temp copy of nothing (cwd only)."""
+    repo = Path(repo)
+    tmp = Path(tempfile.mkdtemp(prefix="hfs_gen_"))
+    attached = False
+    if (repo / ".git").exists():
+        proc = subprocess.run(
+            ["git", "-C", str(repo), "worktree", "add", "--detach",
+             str(tmp), "HEAD"],
+            capture_output=True, text=True, timeout=60)
+        attached = proc.returncode == 0
+    try:
+        yield str(tmp)
+    finally:
+        if attached:
+            subprocess.run(
+                ["git", "-C", str(repo), "worktree", "remove", "--force",
+                 str(tmp)],
+                capture_output=True, text=True, timeout=60)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def complete_cli(config: LLMConfig, prompt: str, workdir: str | Path,
+                 cancel=None, timeout_s: float = CLI_TIMEOUT_S) -> str:
+    """Run the installed agent non-interactively, capture stdout as the
+    proposal. Cooperative cancel kills the process, not just the wait."""
+    argv, stdin_text = apply_command_template(config.command, prompt)
+    resolved = shutil.which(argv[0])
+    if resolved is None:
+        raise LLMError(f"{argv[0]}: not found on PATH")
+    argv[0] = resolved
+    # stdout/stderr go to temp FILES, not pipes — a chatty agent filling
+    # a pipe buffer would otherwise deadlock before our poll loop sees it
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                errors="replace") as out_f, \
+         tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                errors="replace") as err_f:
+        proc = subprocess.Popen(
+            argv, cwd=str(workdir),
+            stdin=subprocess.PIPE if stdin_text else subprocess.DEVNULL,
+            stdout=out_f, stderr=err_f, text=True)
+        try:
+            if stdin_text and proc.stdin is not None:
+                try:
+                    proc.stdin.write(stdin_text)
+                except BrokenPipeError:
+                    pass  # agent closed stdin early; its loss
+                try:
+                    proc.stdin.close()
+                except BrokenPipeError:
+                    pass
+            deadline = time.monotonic() + timeout_s
+            while True:
+                rc = proc.poll()
+                if rc is not None:
+                    break
+                if cancel is not None and cancel.is_set():
+                    proc.kill()
+                    raise LLMError(f"{argv[0]}: generator cancelled")
+                if time.monotonic() > deadline:
+                    proc.kill()
+                    raise LLMError(
+                        f"{argv[0]}: generator timed out after {timeout_s}s")
+                time.sleep(0.25)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        out_f.seek(0)
+        raw = out_f.read()
+        err_f.seek(0)
+        err = err_f.read().strip()
+    if proc.returncode != 0:
+        tail = err[-400:] if err else "(no stderr)"
+        raise LLMError(f"{argv[0]} exited rc={proc.returncode}: {tail}")
+    if not raw.strip():
+        raise LLMError(f"{argv[0]} produced no output")
+    return raw
+
+
+def test_cli_connection(command: str) -> tuple[bool, str]:
+    """Zero-token probe for CLI generators: resolve the executable on
+    PATH. No HTTP, no tokens, no model call."""
+    if not command.strip():
+        return False, "no command configured"
+    try:
+        argv = shlex.split(command)
+    except ValueError as exc:
+        return False, f"bad command template: {exc}"
+    path = shutil.which(argv[0])
+    if path is None:
+        return False, f"{argv[0]}: not found on PATH"
+    return True, f"{argv[0]} available ({path})"

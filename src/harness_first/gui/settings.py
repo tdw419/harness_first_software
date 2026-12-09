@@ -14,25 +14,46 @@ import os
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
-# All of these speak OpenAI-compatible chat completions.
+# HTTP presets speak OpenAI-compatible chat completions; CLI presets
+# shell out to an INSTALLED coding agent (Generator–Gate: the agent is
+# an untrusted generator — the gates judge whatever it emits).
 PRESETS: dict[str, dict[str, str]] = {
     "Ollama (local)": {
-        "url": "http://localhost:11434/v1", "model": "qwen2.5-coder:14b-64k"},
+        "kind": "http", "url": "http://localhost:11434/v1",
+        "model": "qwen2.5-coder:14b-64k", "command": ""},
     "LM Studio (local)": {
-        "url": "http://localhost:1234/v1", "model": "local-model"},
+        "kind": "http", "url": "http://localhost:1234/v1",
+        "model": "local-model", "command": ""},
     "llama.cpp server (local)": {
-        "url": "http://localhost:8080/v1", "model": "local"},
+        "kind": "http", "url": "http://localhost:8080/v1",
+        "model": "local", "command": ""},
     "vLLM (local)": {
-        "url": "http://localhost:8000/v1",
-        "model": "meta-llama/Llama-3.1-8B-Instruct"},
-    "OpenRouter": {"url": "https://openrouter.ai/api/v1", "model": ""},
-    "OpenAI": {"url": "https://api.openai.com/v1", "model": "gpt-4o-mini"},
-    "Groq": {"url": "https://api.groq.com/openai/v1", "model": ""},
-    "DeepSeek": {"url": "https://api.deepseek.com/v1",
-                 "model": "deepseek-coder"},
-    "Mistral": {"url": "https://api.mistral.ai/v1", "model": ""},
-    "Together": {"url": "https://api.together.xyz/v1", "model": ""},
-    "Custom": {"url": "", "model": ""},
+        "kind": "http", "url": "http://localhost:8000/v1",
+        "model": "meta-llama/Llama-3.1-8B-Instruct", "command": ""},
+    "OpenRouter": {"kind": "http", "url": "https://openrouter.ai/api/v1",
+                   "model": "", "command": ""},
+    "OpenAI": {"kind": "http", "url": "https://api.openai.com/v1",
+               "model": "gpt-4o-mini", "command": ""},
+    "Groq": {"kind": "http", "url": "https://api.groq.com/openai/v1",
+             "model": "", "command": ""},
+    "DeepSeek": {"kind": "http", "url": "https://api.deepseek.com/v1",
+                 "model": "deepseek-coder", "command": ""},
+    "Mistral": {"kind": "http", "url": "https://api.mistral.ai/v1",
+                "model": "", "command": ""},
+    "Together": {"kind": "http", "url": "https://api.together.xyz/v1",
+                 "model": "", "command": ""},
+    "Hermes (CLI)": {"kind": "cli", "url": "", "model": "hermes",
+                     "command": "hermes -z {prompt}"},
+    "Codex (CLI)": {"kind": "cli", "url": "", "model": "codex",
+                    "command": "codex exec {prompt}"},
+    "Claude Code (CLI)": {"kind": "cli", "url": "", "model": "claude",
+                          "command": "claude -p {prompt}"},
+    "Gemini (CLI)": {"kind": "cli", "url": "", "model": "gemini",
+                     "command": "gemini -p {prompt}"},
+    "agy-ask (CLI)": {"kind": "cli", "url": "", "model": "agy-ask",
+                      "command": "agy-ask"},
+    "Custom": {"kind": "http", "url": "", "model": "", "command": ""},
+    "Custom CLI": {"kind": "cli", "url": "", "model": "cli", "command": ""},
 }
 
 DEFAULT_PROVIDER = "Ollama (local)"
@@ -45,6 +66,8 @@ class LLMSettings:
     model: str = PRESETS[DEFAULT_PROVIDER]["model"]
     remember_key: bool = False
     saved_key: str = ""   # only ever persisted when remember_key is True
+    kind: str = "http"    # "http" (OpenAI-compatible) or "cli" (installed agent)
+    command: str = ""     # CLI kind: command template, {prompt} token or stdin
 
 
 def default_settings_path() -> Path:
@@ -70,6 +93,8 @@ class SettingsStore:
         s = LLMSettings(**data)
         if s.provider not in PRESETS:
             s.provider = "Custom"
+        if s.kind not in ("http", "cli"):
+            s.kind = "http"
         if not s.remember_key:
             s.saved_key = ""   # a stale key behind a disabled opt-in is dead
         self.settings = s

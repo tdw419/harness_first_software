@@ -3,11 +3,14 @@
 Two tabs:
   1. Diagnose — repo row, symptom, suspect modules, pasted proposal,
      actions, human gate, proof/diff/log panes.
-  2. Connection — provider preset combobox (Ollama / LM Studio / vLLM /
-     OpenRouter / OpenAI / Groq / DeepSeek / Mistral / Together / Custom),
-     base URL, model, API key (masked), remember-key opt-in, Test and
-     Save. Every preset speaks the OpenAI-compatible protocol handled by
-     the stdlib `pipeline.llm` client — no third-party LLM dependency.
+  2. Connection — two generator kinds. HTTP presets (Ollama / LM Studio /
+     vLLM / llama.cpp / OpenRouter / OpenAI / Groq / DeepSeek / Mistral /
+     Together / Custom) speak the OpenAI-compatible protocol handled by
+     the stdlib `pipeline.llm` client. CLI presets (Hermes / Codex /
+     Claude Code / Gemini / agy-ask / Custom) run an INSTALLED coding
+     agent inside a throwaway worktree — Generator–Gate: the agent is an
+     untrusted generator, the three gates judge whatever it emits.
+     No third-party LLM dependency either way.
 
 Skill laws honored here:
 - LLM + verification + git + connection probe all run on a background
@@ -26,12 +29,14 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext, ttk
 from pathlib import Path
 
-from ..pipeline.llm import LLMConfig, test_connection
+from ..pipeline.corpus import mark_applied
+from ..pipeline.llm import LLMConfig, test_cli_connection, test_connection
 from ..pipeline.pipeline import PatchPipeline, PipelineError
 from ..pipeline.verifier import WorktreeVerifier
 from . import controller
 from .controller import DiagnosisOutcome
 from .settings import PRESETS, LLMSettings, SettingsStore
+from ..pipeline.discovery import scan_installed
 
 POLL_MS = 100
 
@@ -59,6 +64,7 @@ class HarnessGui:
         self._card = None          # live, verified DiffCard — the only landable thing
         self._closed = False
         self._after_jobs: set[str] = set()
+        self._corpus_ref: str | None = None
 
         self.store = SettingsStore(settings_path)
         self.store.load()
@@ -166,62 +172,97 @@ class HarnessGui:
 
         ttk.Label(f, text="base URL:").grid(row=1, column=0, sticky="w", pady=(6, 0))
         self.url_var = tk.StringVar()
-        ttk.Entry(f, textvariable=self.url_var, width=52).grid(
-            row=1, column=1, sticky="ew", padx=6, pady=(6, 0))
+        self.url_entry = ttk.Entry(f, textvariable=self.url_var, width=52)
+        self.url_entry.grid(row=1, column=1, sticky="ew", padx=6, pady=(6, 0))
 
         ttk.Label(f, text="model:").grid(row=2, column=0, sticky="w", pady=(6, 0))
         self.model_var = tk.StringVar()
-        ttk.Entry(f, textvariable=self.model_var, width=52).grid(
-            row=2, column=1, sticky="ew", padx=6, pady=(6, 0))
+        self.model_entry = ttk.Entry(f, textvariable=self.model_var, width=52)
+        self.model_entry.grid(row=2, column=1, sticky="ew", padx=6, pady=(6, 0))
 
-        ttk.Label(f, text="API key:").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(f, text="command template:").grid(
+            row=3, column=0, sticky="w", pady=(6, 0))
+        self.command_var = tk.StringVar()
+        self.command_entry = ttk.Entry(
+            f, textvariable=self.command_var, width=52)
+        self.command_entry.grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
+
+        ttk.Label(f, text="API key:").grid(row=4, column=0, sticky="w", pady=(6, 0))
         self.key_entry = ttk.Entry(f, show="•", width=52)
-        self.key_entry.grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
+        self.key_entry.grid(row=4, column=1, sticky="ew", padx=6, pady=(6, 0))
         self.key_state_label = ttk.Label(f, foreground="#555")
-        self.key_state_label.grid(row=4, column=1, sticky="w", padx=6)
+        self.key_state_label.grid(row=5, column=1, sticky="w", padx=6)
 
         self.remember_var = tk.BooleanVar(value=False)
         ttk.Checkbutton(
             f, text="remember key on disk (settings file chmod 600 — "
                     "leave OFF for shared machines)",
             variable=self.remember_var).grid(
-            row=5, column=1, sticky="w", padx=6, pady=(8, 0))
+            row=6, column=1, sticky="w", padx=6, pady=(8, 0))
 
-        btns = ttk.Frame(f); btns.grid(row=6, column=1, sticky="w", pady=(12, 0))
+        btns = ttk.Frame(f); btns.grid(row=7, column=1, sticky="w", pady=(12, 0))
         self.test_btn = ttk.Button(
             btns, text="Test connection", command=self._on_test_connection)
         self.test_btn.pack(side="left")
         self.save_btn = ttk.Button(
             btns, text="Save connection", command=self._on_save_settings)
         self.save_btn.pack(side="left", padx=8)
+        self.scan_btn = ttk.Button(
+            btns, text="Scan installed harnesses",
+            command=self._on_scan_harnesses)
+        self.scan_btn.pack(side="left")
+
+        self.discovered_label = ttk.Label(f, foreground="#555",
+                                          wraplength=640, justify="left")
+        self.discovered_label.grid(row=8, column=0, columnspan=2,
+                                   sticky="w", padx=6, pady=(8, 0))
 
         hint = ttk.Label(
             f, foreground="#555", justify="left", wraplength=640, text=(
-                "All presets speak the OpenAI-compatible protocol — Ollama, "
+                "HTTP presets speak the OpenAI-compatible protocol — Ollama, "
                 "LM Studio, vLLM, llama.cpp-server, OpenAI, OpenRouter, Groq, "
                 "DeepSeek, Mistral and Together all work with the same stdlib "
-                "client. Env vars (HFS_LLM_URL / HFS_LLM_KEY / HFS_LLM_MODEL) "
-                "are still honored when the fields here are left at defaults. "
-                "The key is masked, never logged, and only written to disk if "
-                "you check the box above."))
-        hint.grid(row=7, column=0, columnspan=2, sticky="w", pady=(16, 0))
+                "client. CLI presets run an installed coding agent (its cwd is "
+                "a throwaway worktree; it cannot touch your repo until you "
+                "click Apply). {prompt} = prompt as argument; without it the "
+                "prompt is piped on stdin. Env vars (HFS_LLM_URL / HFS_LLM_KEY "
+                "/ HFS_LLM_MODEL / HFS_LLM_COMMAND) are honored when fields "
+                "are left at defaults. The key is masked, never logged, and "
+                "only written to disk if you check the box above."))
+        hint.grid(row=9, column=0, columnspan=2, sticky="w", pady=(16, 0))
 
         f.columnconfigure(1, weight=1)
 
     def _on_preset(self, _event=None) -> None:
         preset = PRESETS.get(self.provider_combo.get())
         if preset:
-            if preset["url"]:
-                self.url_var.set(preset["url"])
-            if preset["model"]:
-                self.model_var.set(preset["model"])
+            self.url_var.set(preset.get("url", ""))
+            if preset.get("model"):
+                self.model_var.set(preset.get("model", ""))
+            self.command_var.set(preset.get("command", ""))
+            self._apply_kind_state()
+            self._set_llm_banner()
+
+    def _current_kind(self) -> str:
+        preset = PRESETS.get(self.provider_combo.get())
+        return (preset or {}).get("kind", "http")
+
+    def _apply_kind_state(self) -> None:
+        cli = self._current_kind() == "cli"
+        state = "disabled" if cli else "normal"
+        self.url_entry.config(state=state)
+        self.model_entry.config(state=state)
+        self.key_entry.config(state=state)
+        self.command_entry.config(state="normal" if cli else "disabled")
 
     def _load_settings_into_widgets(self) -> None:
         s = self.store.settings
         self.provider_combo.set(s.provider)
         self.url_var.set(s.url)
         self.model_var.set(s.model)
+        self.command_var.set(s.command)
         self.remember_var.set(s.remember_key)
+        self._apply_kind_state()
         # the key is never echoed back into the entry
         if s.remember_key and s.saved_key:
             self.key_state_label.config(text="a key is saved on disk")
@@ -229,6 +270,10 @@ class HarnessGui:
             self.key_state_label.config(text="remember ON, but no key saved yet")
 
     def _current_config(self) -> LLMConfig:
+        if self._current_kind() == "cli":
+            argv0 = (self.command_var.get().strip().split() or ["cli"])[0]
+            return LLMConfig(url="", model=argv0, key_present=False,
+                             command=self.command_var.get().strip())
         return LLMConfig(
             url=self.url_var.get().strip() or "http://localhost:11434/v1",
             model=self.model_var.get().strip() or "qwen2.5-coder:14b-64k",
@@ -247,14 +292,62 @@ class HarnessGui:
         return None
 
     def _on_test_connection(self) -> None:
-        cfg = self._current_config()
-        key = self._session_key()
+        if self._current_kind() == "cli":
+            command = self.command_var.get().strip()
 
-        def job():
-            ok, detail = test_connection(cfg, key)
-            self._events.put(("tested", (ok, detail)))
+            def job():
+                ok, detail = test_cli_connection(command)
+                self._events.put(("tested", (ok, detail)))
+
+        else:
+            cfg = self._current_config()
+            key = self._session_key()
+
+            def job():
+                ok, detail = test_connection(cfg, key)
+                self._events.put(("tested", (ok, detail)))
 
         self._run_worker(job)
+
+    def _on_scan_harnesses(self) -> None:
+        def job():
+            results = scan_installed()
+            self._events.put(("scanned", results))
+
+        self._run_worker(job)
+
+    def _bind_discovered(self, results: list[dict]) -> None:
+        """Bind absolute paths into CLI preset command templates — a
+        desktop-launched GUI can't rely on PATH, and absolute paths keep
+        the saved command working from any launcher."""
+        if not results:
+            self.discovered_label.config(
+                text="no installed harnesses found (checked PATH, "
+                     "~/.local/bin, ~/.nvm/*/bin, …)")
+            return
+        by_name = {r["name"]: r["path"] for r in results}
+        flags = {"hermes": ["-z", "{prompt}"], "codex": ["exec", "{prompt}"],
+                 "claude": ["-p", "{prompt}"], "gemini": ["-p", "{prompt}"]}
+        lines = []
+        for name, path in by_name.items():
+            if name == "agy-ask":
+                PRESETS["agy-ask (CLI)"]["command"] = path
+            elif name in flags:
+                key = {"hermes": "Hermes (CLI)", "codex": "Codex (CLI)",
+                       "claude": "Claude Code (CLI)",
+                       "gemini": "Gemini (CLI)"}[name]
+                PRESETS[key]["command"] = " ".join([path] + flags[name])
+        for preset_name in ("Hermes (CLI)", "Codex (CLI)",
+                            "Claude Code (CLI)", "Gemini (CLI)",
+                            "agy-ask (CLI)"):
+            cmd = PRESETS[preset_name]["command"]
+            if cmd:
+                lines.append(f"{preset_name.replace(' (CLI)', '')}: {cmd}")
+        self.discovered_label.config(text="installed: " + "  |  ".join(lines))
+        # live-update the visible command field if a CLI preset is selected
+        current = PRESETS.get(self.provider_combo.get())
+        if current and current.get("kind") == "cli":
+            self.command_var.set(current.get("command", ""))
 
     def _on_save_settings(self) -> None:
         typed = self.key_entry.get().strip()
@@ -268,6 +361,8 @@ class HarnessGui:
             model=self.model_var.get().strip(),
             remember_key=remember,
             saved_key=typed if remember else self.store.settings.saved_key,
+            kind=self._current_kind(),
+            command=self.command_var.get().strip(),
         )
         try:
             self.store.save(s)
@@ -278,6 +373,11 @@ class HarnessGui:
         self._set_status(f"connection saved to {self.store.path}")
 
     def _set_llm_banner(self) -> None:
+        if self._current_kind() == "cli":
+            self.llm_banner.config(
+                text=f"LLM: {self._current_config().model} (CLI generator "
+                     f"— judged by the gates)")
+            return
         cfg = self._current_config()
         key = self._session_key()
         key_desc = "key set (session)" if key else "no key (local mode)"
@@ -423,11 +523,16 @@ class HarnessGui:
                 self._set_status(
                     ("connection OK — " if ok else "connection FAILED — ") + detail)
                 self._log_line(("OK " if ok else "FAILED ") + detail)
+            elif kind == "scanned":
+                self._bind_discovered(payload)
+                self._set_status(
+                    f"found {len(payload)} installed harness(es)")
             elif kind == "crash":
                 self._set_status(str(payload))
                 self._log_line(f"ERROR {payload}")
 
     def _handle_done(self, outcome: DiagnosisOutcome) -> None:
+        self._corpus_ref = getattr(outcome, "corpus_ref", None)
         if outcome.cancelled:
             self._set_status("cancelled — nothing judged, nothing landed")
             return
@@ -457,6 +562,8 @@ class HarnessGui:
         self._gate_state()
 
     def _handle_applied(self, result) -> None:
+        if self._corpus_ref:
+            mark_applied(self._corpus_ref)
         self._card = None
         self._gate_state()
         self._set_status(f"APPLIED: {result.detail}")

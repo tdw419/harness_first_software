@@ -156,6 +156,8 @@ src/harness_first/
     verifier.py       git-worktree 3-gate proof ladder (RED/GREEN/SUITE)
     pipeline.py       boundary router (plugin vs core) + human Apply gate
     llm.py            OPTIONAL thin dual-mode LLM adapter (env-configured)
+    corpus.py         JSONL training capture (accepted + rejected, 0600)
+    discovery.py      bounded installed-harness scan + absolute-path binding
 tests/              89 tests incl. end-to-end two-tier pipeline + gates
 ```
 
@@ -228,18 +230,57 @@ Ollama); the key is never displayed or stored.
 
 ### Connection tab
 
-The **Connection** tab configures any OpenAI-compatible endpoint via
-provider presets: Ollama (local), LM Studio, llama.cpp-server, vLLM,
-OpenRouter, OpenAI, Groq, DeepSeek, Mistral, Together, or a custom URL.
-**Test** probes `<base-url>/models`; **Save** stores provider, URL and
-model in a JSON settings file (`chmod 0600`). The API key is persisted
-only if you explicitly opt in to "remember key on disk" — it is never
-echoed back into the UI and never logged. Live-verified end to end with
-`qwen2.5-coder:14b-64k` on local Ollama: the model's raw output goes
-through parse-time diff normalization and a
-`git apply → --recount → patch(1) --fuzz=3` ladder, so real-model diffs
-(unprefixed headers, dropped context lines) apply cleanly, and the
-three-gate judge still refuses anything that doesn't reproduce.
+The **Connection** tab now speaks two generator kinds:
+
+**HTTP (OpenAI-compatible)** — provider presets: Ollama (local),
+LM Studio, llama.cpp-server, vLLM, OpenRouter, OpenAI, Groq, DeepSeek,
+Mistral, Together, or a custom URL. **Test** probes `<base-url>/models`;
+**Save** stores provider, URL and model in a JSON settings file
+(`chmod 0600`). The API key is persisted only if you explicitly opt in to
+"remember key on disk" — it is never echoed back into the UI and never
+logged. Live-verified end to end with `qwen2.5-coder:14b-64k` on local
+Ollama: the model's raw output goes through parse-time diff
+normalization and a `git apply → --recount → patch(1) --fuzz=3` ladder,
+so real-model diffs (unprefixed headers, dropped context lines) apply
+cleanly, and the three-gate judge still refuses anything that doesn't
+reproduce.
+
+**Installed harness (CLI)** — point the generator at a stateful agent
+you already have: Hermes (`hermes -z {prompt}`), Codex
+(`codex exec {prompt}`), Claude Code (`claude -p {prompt}`), Gemini,
+agy-ask, or any custom command template. For CLI generators the GUI adds
+a **Scan for installed harnesses** button (bounded discovery: PATH,
+well-known bin dirs, `HFS_HARNESS_PATHS` override — no filesystem crawl)
+that binds the absolute binary path into your saved command, so a
+desktop-launched GUI without `~/.local/bin` on PATH still works.
+**Test** is a zero-token `shutil.which` probe. Live-verified end to end:
+Hermes generated a gate-passing fix for a seeded bug through the same
+RED/GREEN/SUITE ladder.
+
+## Generator–Gate: any harness proposes, the gate decides
+
+The CLI generator support formalizes the split this whole repo is built
+around:
+
+- **Generator** = any model endpoint or installed stateful agent CLI.
+  It is untrusted: it sees a redacted BugReceipt plus scoped source,
+  running inside a throwaway **detached git worktree** (full read, test
+  and `git log` powers; zero contact with the real repo until Apply).
+  The prompt is never passed through a shell: the command template is
+  `shlex.split` first, `{prompt}` substituted after (over the arg-size
+  limit it falls back to stdin), and Cancel kills the live process.
+- **Gate** = the three-gate judge (RED rc==1 → GREEN rc==0 → SUITE
+  rc==0) plus the human Apply button. Nothing a generator says lands
+  without proof.
+
+Every judged run is persisted as training data: gate-passed records to
+`~/.config/harness_first/corpus.jsonl`, gate-failed ones to sibling
+`rejected.jsonl` (the rejected half is what makes DPO preference pairs
+possible later). Each record holds the redacted receipt, suspect
+modules, generated test, patch diff, scope and per-gate verdicts —
+`chmod 0600`, append-only, and an `applied` event is stamped when you
+click Apply. Capture failures never break judging. Disable with
+`HFS_CORPUS=0`, redirect with `HFS_CORPUS_PATH`.
 
 ## Verify
 
