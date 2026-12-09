@@ -33,7 +33,7 @@ _DISCOVERY_ENV = "HFS_HARNESS_PATHS"
 
 _WELL_KNOWN = (
     "~/.local/bin", "~/bin", "~/.cargo/bin", "~/.bun/bin",
-    "~/.opencode/bin", "~/.gemini/antigravity-cli/bin",
+    "~/.opencode/bin", "~/.gemini/antigravity-cli/bin", "~/zion/bin",
     "~/.npm-global/bin", "/usr/local/bin", "/opt/homebrew/bin",
     "/home/linuxbrew/.linuxbrew/bin", "/snap/bin",
 )
@@ -70,7 +70,9 @@ def candidate_dirs(env: dict[str, str] | None = None) -> list[Path]:
 
 def find_harness(name: str, env: dict[str, str] | None = None) -> Path | None:
     """Absolute path of an installed harness binary, or None."""
-    hit = shutil.which(name)
+    e = env if env is not None else os.environ
+    # respect the env dict's PATH, not just the process's
+    hit = shutil.which(name, path=e.get("PATH", ""))
     if hit:
         return Path(hit)
     for d in candidate_dirs(env):

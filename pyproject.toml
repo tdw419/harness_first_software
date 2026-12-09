@@ -7,6 +7,7 @@ dependencies = []
 
 [project.scripts]
 harness-first-gui = "harness_first.gui.app:main"
+harness-first-judge = "harness_first.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

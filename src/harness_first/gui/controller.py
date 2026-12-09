@@ -50,6 +50,8 @@ GENERATOR_ENV_NOTE = (
     "fenced blocks (```test and ```patch). The tests judge you."
 )
 
+FEEDBACK_CAP = 4_000
+
 
 @dataclass
 class DiagnosisOutcome:
@@ -64,6 +66,7 @@ class DiagnosisOutcome:
     prompt: str = ""
     generator: str = ""
     corpus_ref: str | None = None
+    attempts: int = 1
 
     @property
     def ok(self) -> bool:
@@ -108,6 +111,7 @@ def diagnose_from_symptom(
     progress: ProgressFn | None = None,
     cancel: threading.Event | None = None,
     timeout_s: float = 120.0,
+    feedback: str = "",
 ) -> DiagnosisOutcome:
     """Full LLM path: receipt -> prompt -> completion -> judge.
 
@@ -133,9 +137,17 @@ def diagnose_from_symptom(
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
         if is_cli:
             prompt = prompt + "\n\n" + GENERATOR_ENV_NOTE
-            if len(prompt) > PROMPT_CAP:
-                raise LLMError(
-                    f"prompt exceeds {PROMPT_CAP} chars after generator note")
+        if feedback:
+            # execution feedback > one-shot (the Databricks finding): the
+            # gate's own proof becomes the retry signal for any generator
+            prompt = (
+                prompt + "\n\nPREVIOUS ATTEMPT REJECTED by the verification "
+                "gates. Gate proof:\n" + feedback[:FEEDBACK_CAP]
+                + "\nRegenerate your two-block proposal: fix exactly what "
+                "the proof shows.")
+        if is_cli and len(prompt) > PROMPT_CAP:
+            raise LLMError(
+                f"prompt exceeds {PROMPT_CAP} chars after generator note")
         outcome.suspect_modules = list(suspect_modules)
         outcome.receipt_json = receipt.to_json()
         outcome.prompt = prompt
@@ -165,6 +177,48 @@ def diagnose_from_symptom(
             outcome.error = f"{type(exc).__name__}: {exc}"
         return outcome
     return _judge(outcome, raw, progress, timeout_s)
+
+
+def diagnose_with_retry(
+    repo_path: str | Path,
+    symptom: str,
+    suspect_modules: Sequence[str] = (),
+    llm_config: LLMConfig | None = None,
+    llm_key: str | None = None,
+    complete_fn: CompleteFn | None = None,
+    progress: ProgressFn | None = None,
+    cancel: threading.Event | None = None,
+    timeout_s: float = 120.0,
+    max_attempts: int = 3,
+) -> DiagnosisOutcome:
+    """Model-agnostic execution-feedback loop (the Databricks finding,
+    +8-23% solve rate by attempt 5): each rejected attempt's gate proof
+    (proof_summary) becomes the next prompt's feedback. Works for every
+    generator — local Ollama, hermes, codex, claude, gemini — because it
+    lives HERE, above the transport, not inside any one agent.
+    """
+    progress = progress or (lambda _msg: None)
+    max_attempts = max(1, max_attempts)
+    outcome: DiagnosisOutcome | None = None
+    feedback = ""
+    for attempt in range(1, max_attempts + 1):
+        if attempt > 1:
+            progress(f"retrying with gate proof as feedback "
+                     f"(attempt {attempt}/{max_attempts})")
+        outcome = diagnose_from_symptom(
+            repo_path, symptom, suspect_modules=suspect_modules,
+            llm_config=llm_config, llm_key=llm_key, complete_fn=complete_fn,
+            progress=progress, cancel=cancel, timeout_s=timeout_s,
+            feedback=feedback)
+        outcome.attempts = attempt
+        if outcome.ok or outcome.cancelled:
+            return outcome
+        if outcome.card is not None:
+            feedback = outcome.card.verification.proof_summary()
+        elif not outcome.error:
+            return outcome  # nothing to learn from; stop early
+    assert outcome is not None
+    return outcome
 
 
 def diagnose_from_proposal(
@@ -229,6 +283,7 @@ def _corpus_log(outcome: DiagnosisOutcome) -> None:
             "scope": card.scope.value,
             "ok": v.ok,
             "failed_gate": v.failed_gate,
+            "proof_summary": v.proof_summary(),
             "net_isolation": v.net_isolation,
         }, accepted=v.ok)
         outcome.corpus_ref = stamp

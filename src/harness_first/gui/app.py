@@ -432,12 +432,13 @@ class HarnessGui:
         key = self._session_key()
 
         def job():
-            outcome = controller.diagnose_from_symptom(
+            outcome = controller.diagnose_with_retry(
                 repo, symptom, suspects,
                 llm_config=cfg, llm_key=key,
                 complete_fn=self._complete_fn,
                 progress=lambda m: self._events.put(("status", m)),
                 cancel=self._cancel,
+                max_attempts=3,
             )
             self._events.put(("done", outcome))
 

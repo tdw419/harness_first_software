@@ -277,10 +277,40 @@ Every judged run is persisted as training data: gate-passed records to
 `~/.config/harness_first/corpus.jsonl`, gate-failed ones to sibling
 `rejected.jsonl` (the rejected half is what makes DPO preference pairs
 possible later). Each record holds the redacted receipt, suspect
-modules, generated test, patch diff, scope and per-gate verdicts —
-`chmod 0600`, append-only, and an `applied` event is stamped when you
-click Apply. Capture failures never break judging. Disable with
-`HFS_CORPUS=0`, redirect with `HFS_CORPUS_PATH`.
+modules, generated test, patch diff, scope, per-gate verdicts and the
+full `proof_summary` — `chmod 0600`, append-only, and an `applied`
+event is stamped when you click Apply. Capture failures never break
+judging. Disable with `HFS_CORPUS=0`, redirect with `HFS_CORPUS_PATH`.
+
+## Retry loop: execution feedback inside the harness
+
+Rejections are not dead ends. `controller.diagnose_with_retry` (used by
+the GUI Diagnose button, default 3 attempts) feeds each rejected
+attempt's `proof_summary` back into the next prompt as explicit gate
+feedback — the Databricks execution-feedback finding (+8-23% solve rate
+by attempt 5), applied identically to every generator: local Ollama,
+hermes, codex, claude, gemini. The loop lives in the harness, not in
+any one agent.
+
+## Headless gate: `harness-first-judge`
+
+Outer orchestrators (Hermes, Antigravity, cron, CI) sit ABOVE the gate
+through a thin stdin/JSON boundary — they keep skills, memory and
+scheduling; harness_first keeps the judging:
+
+```
+echo '{"repo": "/path/repo", "symptom": "add() subtracts",
+       "suspects": ["calc.py"], "max_attempts": 3}' \
+  | HFS_LLM_COMMAND="hermes -z {prompt}" harness-first-judge
+```
+
+JSON in → three-gate verification → JSON out (`ok`, `attempts`,
+`proof_summary`, `patch_diff`, `corpus_ref`, …). Exit 0 only when the
+gates passed. Without `HFS_LLM_COMMAND`/`symptom`, paste any model's
+proposal as `{"repo": …, "proposal": "```test …``` ```patch …```"}` —
+the judge stays model-agnostic. Generator config comes from the same
+env vars as the GUI (`HFS_LLM_URL` / `HFS_LLM_MODEL` /
+`HFS_LLM_COMMAND`).
 
 ## Verify
 

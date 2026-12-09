@@ -35,6 +35,17 @@ def test_candidate_dirs_includes_wellknown_and_path(monkeypatch):
     assert "/usr/bin" in dirs
     assert any(".local/bin" in d for d in dirs)
     assert any("nvm" in d or True for d in dirs)   # nvm root optional
+    assert os.path.expanduser("~/zion/bin") in dirs
+
+
+def test_find_harness_respects_env_dict_path(tmp_path, harness_dir):
+    """env dict's PATH must win — not the process's os.environ PATH."""
+    script = _install(harness_dir, "fakeenv-harness")
+    hit = find_harness("fakeenv-harness", env={"PATH": str(harness_dir)})
+    assert hit == script
+    # with a PATH lacking the dir and no discovery override: not found
+    assert find_harness("fakeenv-harness",
+                        env={"PATH": "/usr/bin:/bin"}) is None
 
 
 def test_find_harness_via_env_override(tmp_path, harness_dir, monkeypatch):

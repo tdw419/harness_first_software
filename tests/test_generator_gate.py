@@ -96,7 +96,46 @@ def test_corpus_records_gate_failed_run_to_rejected(repo, tmp_path,
     record = json.loads(rejected.read_text().splitlines()[0])
     assert record["ok"] is False
     assert record["failed_gate"]
+    assert "gate RED: FAIL" in record["proof_summary"]  # retry/DPO signal
     assert not corpus_file.exists()                    # nothing accepted yet
+
+
+# -- model-agnostic retry loop (execution feedback > one-shot) ----------------
+
+def test_retry_loop_feeds_gate_proof_back_into_prompt(repo):
+    """The Databricks finding: attempt 2 with the gate's own proof as
+    feedback beats one-shot. Generator-agnostic — lives in the harness."""
+    calls = []
+
+    def flaky_generator(config, prompt, key=None, workdir=None):
+        calls.append(prompt)
+        return VACUOUS_PROPOSAL if len(calls) == 1 else GOOD_PROPOSAL
+
+    outcome = controller.diagnose_with_retry(
+        repo, "add() subtracts", llm_config=CFG_HTTP,
+        complete_fn=flaky_generator, max_attempts=3)
+    assert outcome.ok, outcome.error
+    assert outcome.attempts == 2
+    assert len(calls) == 2
+    assert "PREVIOUS ATTEMPT REJECTED" not in calls[0]
+    assert "PREVIOUS ATTEMPT REJECTED" in calls[1]
+    assert "gate RED: FAIL" in calls[1]              # the proof itself
+
+
+def test_retry_loop_stops_on_success(repo):
+    outcome = controller.diagnose_with_retry(
+        repo, "add() subtracts", llm_config=CFG_HTTP,
+        complete_fn=lambda c, p, k=None: GOOD_PROPOSAL, max_attempts=3)
+    assert outcome.ok
+    assert outcome.attempts == 1
+
+
+def test_retry_loop_gives_up_after_budget(repo):
+    outcome = controller.diagnose_with_retry(
+        repo, "add() subtracts", llm_config=CFG_HTTP,
+        complete_fn=lambda c, p, k=None: VACUOUS_PROPOSAL, max_attempts=2)
+    assert not outcome.ok
+    assert outcome.attempts == 2
 
 
 def test_cancelled_run_writes_no_corpus(repo, tmp_path, monkeypatch):

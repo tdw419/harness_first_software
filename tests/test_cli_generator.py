@@ -210,3 +210,44 @@ def test_test_cli_connection_bad_template():
     ok, detail = cli_probe('agent "unterminated')
     assert not ok
     assert "bad command template" in detail
+
+
+def test_complete_cli_falls_back_to_discovery(tmp_path, monkeypatch):
+    """Binary NOT on PATH but present in an HFS_HARNESS_PATHS dir —
+    complete_cli must find it via discovery, not die on shutil.which."""
+    tool_dir = tmp_path / "tools"
+    tool_dir.mkdir()
+    script = tool_dir / "fakedisc-harness"
+    script.write_text(f"#!{sys.executable}\n{FAKE_EMITTER}")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")            # not there
+    monkeypatch.setenv("HFS_HARNESS_PATHS", str(tool_dir))
+    cfg = LLMConfig(url="", model="x", key_present=False,
+                    command="fakedisc-harness")
+    assert complete_cli(cfg, "hello", workdir=".") == "PROPOSAL:hello"
+
+
+def test_test_cli_connection_uses_discovery_fallback(tmp_path, monkeypatch):
+    tool_dir = tmp_path / "tools"
+    tool_dir.mkdir()
+    script = tool_dir / "fakedisc-harness"
+    script.write_text("#!/bin/sh\n")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setenv("HFS_HARNESS_PATHS", str(tool_dir))
+    ok, detail = cli_probe("fakedisc-harness {prompt}")
+    assert ok
+    assert "fakedisc-harness available" in detail
+
+
+def test_generator_workdir_raises_when_attach_fails(tmp_path):
+    """A .git that cannot yield a worktree is a hard error — never a
+    silent empty-dir cwd for the agent."""
+    import pytest
+    from harness_first.pipeline.llm import LLMError, generator_workdir
+    bogus = tmp_path / "bogus-repo"
+    bogus.mkdir()
+    (bogus / ".git").write_text("gitdir: /nonexistent/nowhere\n")
+    with pytest.raises(LLMError, match="git worktree add failed"):
+        with generator_workdir(bogus) as wd:
+            pass  # pragma: no cover — must raise on __enter__

@@ -29,6 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
+from .discovery import find_harness
+
 DEFAULT_URL = "http://localhost:11434/v1"
 DEFAULT_MODEL = "qwen2.5-coder:14b-64k"
 PROMPT_CAP = 60_000
@@ -168,6 +170,17 @@ def complete(config: LLMConfig, prompt: str, key: str | None = None,
 # THROWAWAY detached worktree (full read/test powers, zero contact with
 # the real repo), and whatever it prints is judged by the same gates.
 
+def _resolve_executable(name: str) -> str | None:
+    """PATH first, then the bounded discovery scan (well-known bin dirs,
+    nvm shims, HFS_HARNESS_PATHS). Desktop-launched GUIs often lack
+    ~/.local/bin on PATH — the discovery layers know where agents live."""
+    found = shutil.which(name)
+    if found:
+        return found
+    hit = find_harness(name)
+    return str(hit) if hit else None
+
+
 def apply_command_template(template: str, prompt: str) -> tuple[list[str], str]:
     """Split the template FIRST, then substitute — prompt content must
     never pass through a shell or re-quoting. Returns (argv, stdin_text):
@@ -204,7 +217,15 @@ def generator_workdir(repo: str | Path) -> Iterator[str]:
             ["git", "-C", str(repo), "worktree", "add", "--detach",
              str(tmp), "HEAD"],
             capture_output=True, text=True, timeout=60)
-        attached = proc.returncode == 0
+        if proc.returncode == 0:
+            attached = True
+        else:
+            # a git repo that cannot yield a worktree is a hard error —
+            # a silent empty-dir fallback would hand the agent a repo-
+            # less cwd and its "exploration" would be fiction
+            shutil.rmtree(tmp, ignore_errors=True)
+            detail = (proc.stderr or "").strip()[-300:]
+            raise LLMError(f"git worktree add failed: {detail}")
     try:
         yield str(tmp)
     finally:
@@ -221,9 +242,9 @@ def complete_cli(config: LLMConfig, prompt: str, workdir: str | Path,
     """Run the installed agent non-interactively, capture stdout as the
     proposal. Cooperative cancel kills the process, not just the wait."""
     argv, stdin_text = apply_command_template(config.command, prompt)
-    resolved = shutil.which(argv[0])
+    resolved = _resolve_executable(argv[0])
     if resolved is None:
-        raise LLMError(f"{argv[0]}: not found on PATH")
+        raise LLMError(f"{argv[0]}: not found on PATH or well-known locations")
     argv[0] = resolved
     # stdout/stderr go to temp FILES, not pipes — a chatty agent filling
     # a pipe buffer would otherwise deadlock before our poll loop sees it
@@ -282,7 +303,7 @@ def test_cli_connection(command: str) -> tuple[bool, str]:
         argv = shlex.split(command)
     except ValueError as exc:
         return False, f"bad command template: {exc}"
-    path = shutil.which(argv[0])
+    path = _resolve_executable(argv[0])
     if path is None:
-        return False, f"{argv[0]}: not found on PATH"
+        return False, f"{argv[0]}: not found on PATH or well-known locations"
     return True, f"{argv[0]} available ({path})"
