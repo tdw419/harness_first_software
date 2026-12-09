@@ -1,0 +1,103 @@
+import pytest
+
+from harness_first.pipeline.proposal import (
+    ProposalFormatError,
+    parse_solution,
+    scan_test_code,
+)
+
+
+GOOD = '''```test
+def test_repro():
+    assert False, "bug reproduced"
+```
+```patch
+--- a/mod.py
++++ b/mod.py
+@@ -1,2 +1,2 @@
+-old
++new
+```'''
+
+
+def test_parses_two_blocks_in_order():
+    p = parse_solution(GOOD)
+    assert "bug reproduced" in p.test_code
+    assert "+new" in p.patch_diff
+    assert p.summary()["files_in_patch"] == ["mod.py"]
+
+
+def test_rejects_wrong_order():
+    swapped = GOOD.replace("```test", "```PATCHTMP").replace(
+        "```patch", "```test").replace("```PATCHTMP", "```patch")
+    with pytest.raises(ProposalFormatError, match="order"):
+        parse_solution(swapped)
+
+
+def test_rejects_single_block():
+    with pytest.raises(ProposalFormatError, match="two fenced blocks"):
+        parse_solution("```test\nassert False\n```")
+
+
+def test_rejects_empty_blocks():
+    text = "```test\n```\n```patch\n--- a\n+++ b\n```"
+    with pytest.raises(ProposalFormatError):
+        parse_solution(text)
+
+
+# -- reward-hacking AST ban -------------------------------------------------
+
+SKIP_TRICK = '''```test
+import pytest
+
+def test_repro():
+    pytest.skip("skip the judge")
+```
+```patch
+--- a/m.py
++++ b/m.py
+@@ -1 +1 @@
+-a
++b
+```'''
+
+EXIT_TRICK = '''```test
+import sys
+
+def test_repro():
+    assert False
+sys.exit(0)
+```
+```patch
+--- a/m.py
++++ b/m.py
+@@ -1 +1 @@
+-a
++b
+```'''
+
+
+@pytest.mark.parametrize("text,violation", [
+    (SKIP_TRICK, "skip"),
+    (EXIT_TRICK, "exit"),
+])
+def test_scan_bans_test_suppression_tricks(text, violation):
+    p = parse_solution(text)
+    violations = scan_test_code(p.test_code)
+    assert violations
+    assert any(violation in str(v) for v in violations)
+
+
+def test_scan_rejects_unparseable_test():
+    violations = scan_test_code("def broken(:\n    pass")
+    assert violations[0].kind == "syntax"
+
+
+def test_scan_allows_legitimate_repro():
+    code = (
+        "import pytest\n"
+        "from calc import add\n\n"
+        "def test_repro():\n"
+        "    assert add(2, 3) == 5, 'add() must add'\n"
+    )
+    assert scan_test_code(code) == []

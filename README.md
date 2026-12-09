@@ -1,0 +1,214 @@
+# harness_first — Two-Tier Agentic Harness
+
+A two-tier agent harness implementing the architecture lessons from
+`docs/Two-Tier Agentic Harness Architecture.md` and the Phase-Q
+self-patching pattern in
+`docs/2026-12-09-self-diagnosing-self-patching-software.md`
+(malleable software, execution feedback, sandboxed live extensibility,
+prompt-injection containment).
+
+```
+                +---------------------------------------------+
+                |  TIER 1 — frozen core (human-engineered)    |
+                |  model-agnostic: zero LLM-specific logic    |
+                |                                             |
+   task ------->|  Harness.run(task)                          |
+                |    loop: executor(task, feedback)           |
+                |      -> Verifier -> Verdict(passed X/Y)     |
+                |      -> feedback = "passed X/Y checks;      |
+                |             failed: [...]"   (retry signal) |
+                |                                             |
+                |  CapabilityBroker  EventLog (JSONL audit)   |
+                +------------------|--------------------------+
+                                   | capability tokens ONLY
+                                   | (default deny across the
+                                   |  process boundary)
+                +------------------|--------------------------+
+                |  TIER 2 — live extension layer             |
+                |                                            |
+   agent ------>| ToolSynthesizer -> hygiene + egress scan   |
+                |   -> stage (sha256 pinned, INERT)          |
+                |   -> activate (explicit GO, journaled)     |
+                |   -> invoke -> SubprocessSandbox           |
+                |        rlimits + timeout-kill +            |
+                |        broker-mediated host calls          |
+                |                                            |
+                | Journal (undo/revert) — reversible state   |
+                +--------------------------------------------+
+```
+
+## The five research findings baked into the design
+
+1. **Execution feedback > one-shot** (Databricks: +8-23% solve rate by
+   attempt 5). `Harness.run` feeds structured `"passed X/Y checks; failed:
+   [...]"` back to the executor on every retry. See
+   `tests/test_core_feedback_loop.py`.
+2. **Model-agnostic core** (HarnessDev: model-harness co-adaptation makes
+   self-edited harnesss non-transferable). Tier 1 never mentions a model;
+   the executor is any callable. Swap models freely.
+3. **Capability-scoped sandboxing, not ambient authority** (OWASP LLM01
+   containment layer 1). Tier-2 code has NO host access except
+   `ctx.invoke(token, method, **params)` over a socketpair; the broker
+   checks token liveness, method coverage, scope (e.g. fs paths under the
+   scratch root), rate limit, TTL. Denials are audited events.
+4. **Explicit activation + reversible state** (containment layer 4).
+   Staged extensions are inert. `activate()` requires explicit GO and
+   re-verifies the sha256 pin. Every activation is journaled with undo.
+5. **Input and artifact hygiene** (containment layer 3). Zero-width / bidi
+   control chars are stripped with report; homoglyphs flagged;
+   `fence_untrusted()` demarcates external data; `scan_extension_source()`
+   statically rejects ambient-authority constructs (subprocess, socket,
+   urllib, pickle, eval/exec, os/sys, open/Path...) BEFORE disk write.
+
+## Isolation boundary — honest statement
+
+`SubprocessSandbox` probes an isolation ladder and reports what it
+ACHIEVED in every result (`SandboxResult.isolation`):
+
+| level         | mechanism                                            |
+|---------------|------------------------------------------------------|
+| `bwrap`       | full namespace confinement (bubblewrap)              |
+| `unshare_net` | user + network namespace confinement                 |
+| `plain`       | stripped env + rlimits + timeout-kill + capability-only API |
+
+Measured on this host (2026-12-09): `plain`. bubblewrap and unshare are
+installed, but AppArmor blocks unprivileged user namespaces
+(`apparmor_restrict_unprivileged_userns=1`), so both wrappers fail their
+probe and the ladder falls through. `plain` gives:
+
+- `RLIMIT_AS` (default 256 MB), `RLIMIT_CPU`, `RLIMIT_NPROC=16`,
+  `RLIMIT_FSIZE=1 MB`, `RLIMIT_NOFILE=64` — enforced in-child
+- SIGKILL at timeout (default 10 s)
+- cwd = scratch dir, environment stripped to PATH/HOME/PYTHONDONTWRITEBYTECODE
+- the ONLY host surface is the broker, which is default-deny
+
+This is **containment-by-construction, not a hard security boundary
+against actively malicious code**: an extension's source is egress-scanned
+at staging, but the Python runtime in `plain` mode could still reach OS
+resources if it evaded the static scan. To upgrade the boundary, run on a
+host where the bwrap/unshare probes succeed — no code changes needed, the
+ladder picks it up and reports it.
+
+## Usage
+
+```python
+from harness_first import (
+    CapabilityBroker, EventLog, Harness, Task, Verdict,
+    Journal, SubprocessSandbox, ExtensionRegistry,
+    ToolSpec, ToolSynthesizer,
+)
+
+log = EventLog("runs/trace.jsonl")
+broker = CapabilityBroker(log=log)
+broker.register_method("fs.read_text", my_scoped_reader)
+
+sandbox = SubprocessSandbox(broker, scratch_dir="./scratch", log=log)
+registry = ExtensionRegistry(sandbox, journal=Journal(), log=log)
+
+# Tier 2: agent synthesizes a tool (generator is ANY callable — LLM or template)
+synth = ToolSynthesizer(registry)
+ext = synth.synthesize(ToolSpec(
+    name="word_count",
+    description="Count words in a scratch file via fs.read_text.",
+    body="text = ctx.invoke(arg['token'], 'fs.read_text', path=arg['path'])\n"
+         "return {'words': len(text.split())}",
+))
+registry.activate("word_count")            # explicit GO
+cap = broker.grant("wc-read", methods=["fs.read_text"],
+                   scopes={"root": "./scratch"})
+
+# Tier 1: feedback loop drives attempts; executor is your LLM wrapper
+def executor(task, feedback):
+    if feedback:                            # learn from "passed X/Y checks"
+        pass
+    res = registry.invoke("word_count", arg={"path": doc, "token": cap.token})
+    return res.value
+
+def verifier(task, output):
+    ok = output.get("words") == 9
+    return Verdict(ok=ok, passed=2 if ok else 1, total=2,
+                   failures=[] if ok else ["word count mismatch"])
+
+outcome = Harness(executor, verifier, broker=broker, log=log).run(
+    Task(id="t1", description="count words", max_attempts=5))
+```
+
+## Layout
+
+```
+src/harness_first/
+  tier1/            frozen core — do not let agents edit this
+    core.py           Harness: execution-feedback loop
+    capabilities.py   CapabilityBroker: default-deny host API gate
+    events.py         EventLog: structured JSONL audit trail
+  tier2/            live extension layer — agent-writable surface
+    synth.py          ToolSynthesizer (model-agnostic)
+    hygiene.py        invisibles/bidi scan, untrusted fencing, egress scan
+    registry.py       stage/activate/invoke/revoke lifecycle, sha-pinned
+    journal.py        reversible mutation journal
+    sandbox.py        subprocess sandbox + honest isolation ladder
+    runner_stub.py    standalone child runner (rlimits + ctx)
+  common/
+    isolation.py      shared isolation ladder probe + wrapper (single truth)
+  pipeline/          self-diagnosing / self-patching (Phase-Q pattern)
+    receipt.py        deny-by-default BugReceipt + recursive redaction
+    proposal.py       two-block contract + AST reward-hacking ban
+    verifier.py       git-worktree 3-gate proof ladder (RED/GREEN/SUITE)
+    pipeline.py       boundary router (plugin vs core) + human Apply gate
+    llm.py            OPTIONAL thin dual-mode LLM adapter (env-configured)
+tests/              89 tests incl. end-to-end two-tier pipeline + gates
+```
+
+## The self-patching pipeline (Phase 2)
+
+From `docs/2026-12-09-self-diagnosing-self-patching-software.md` (x28-x32):
+
+```
+receipt (redacted, deny-by-default)
+   -> proposal:  ```test FIRST, ```patch second (regex parse, no eval)
+   -> AST ban:   skip/exit/quit tricks rejected BEFORE execution
+   -> verifier:  git worktree prune (prior-crash sweep) + add --detach
+        Gate 1 RED:    repro alone, pytest rc MUST be exactly 1
+                       (rc 0 = vacuous, rc 5 = no evidence, rc 2 = collection error)
+        Gate 2 GREEN:  patch applied (--recount fallback), repro rc 0
+        Gate 3 SUITE:  full regression suite rc 0
+   -> DiffCard (inert): proof summary + net_isolation + diff preview
+   -> apply(card)  <- THE HUMAN GATE
+        plugin scope -> validated write under plugins dir (hot-load path)
+        core scope   -> git apply --check + atomic fix(ai-apply) commit
+                        (undo = git revert; never importlib.reload)
+```
+
+Hardening from the empirical audit (§9 of the research doc), all implemented:
+strict rc==1 RED gate; AST ban on test-suppression; **env ALLOWLIST** (temp
+HOME — no inherited secrets, tested); pre-run `git worktree prune`;
+`git apply --recount` fallback; honest `net_isolation` in every result card.
+
+```python
+from harness_first.pipeline import (
+    make_receipt, parse_solution, WorktreeVerifier, PatchPipeline,
+)
+
+verifier = WorktreeVerifier(repo_path=".", timeout_s=120)
+pipeline = PatchPipeline(verifier, plugins_dir="plugins")
+
+receipt = make_receipt(
+    "stars missing after XML import",
+    {"cache_path_is_set": False, "rated_count": 0},
+    ["import_itunes_xml", "render_table"],
+)
+
+card = pipeline.diagnose(proposal_text_from_any_model)   # judge, nothing lands
+if card.verification.ok:
+    print(card.summary())        # human reviews proof + diff
+    result = pipeline.apply(card, message="default cache path")
+    # result.detail -> "atomic commit abc123 — undo with git revert abc123"
+```
+
+## Verify
+
+```
+uv run pytest
+```
+
+Plan: `docs/plans/2026-12-09-two-tier-harness.md`
