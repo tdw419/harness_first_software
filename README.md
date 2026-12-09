@@ -226,6 +226,21 @@ No LLM? Paste any model's two-block proposal directly and hit
 env vars (`HFS_LLM_URL` / `HFS_LLM_KEY` / `HFS_LLM_MODEL`, default local
 Ollama); the key is never displayed or stored.
 
+### Connection tab
+
+The **Connection** tab configures any OpenAI-compatible endpoint via
+provider presets: Ollama (local), LM Studio, llama.cpp-server, vLLM,
+OpenRouter, OpenAI, Groq, DeepSeek, Mistral, Together, or a custom URL.
+**Test** probes `<base-url>/models`; **Save** stores provider, URL and
+model in a JSON settings file (`chmod 0600`). The API key is persisted
+only if you explicitly opt in to "remember key on disk" — it is never
+echoed back into the UI and never logged. Live-verified end to end with
+`qwen2.5-coder:14b-64k` on local Ollama: the model's raw output goes
+through parse-time diff normalization and a
+`git apply → --recount → patch(1) --fuzz=3` ladder, so real-model diffs
+(unprefixed headers, dropped context lines) apply cleanly, and the
+three-gate judge still refuses anything that doesn't reproduce.
+
 ## Verify
 
 ```
