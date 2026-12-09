@@ -12,7 +12,7 @@ CFG = LLMConfig(url="http://localhost:11434/v1", model="stub", key_present=False
 def stub_llm(text: str):
     captured = []
 
-    def fn(config, prompt):
+    def fn(config, prompt, key=None):
         assert config is CFG or config.model == "stub"
         captured.append(prompt)
         return text
@@ -52,13 +52,14 @@ def test_module_path_escape_is_silently_dropped(repo):
         suspect_modules=["../outside.py"],
         llm_config=CFG, complete_fn=fn,
     )
-    assert "SUSPECT MODULE" not in captured[0]
+    assert "../outside.py" not in captured[0]
+    assert "outside.py" not in captured[0]
 
 
 def test_llm_garbage_surfaces_as_error(repo):
     outcome = controller.diagnose_from_symptom(
         repo, "bug", llm_config=CFG,
-        complete_fn=lambda c, p: "sorry, I cannot help with that",
+        complete_fn=lambda c, p, k=None: "sorry, I cannot help with that",
     )
     assert not outcome.ok
     assert outcome.error is not None
@@ -76,7 +77,7 @@ def test_failing_gate_keeps_card_but_not_ok(repo):
 def test_cancel_before_start_never_calls_llm(repo):
     calls = []
 
-    def fn(config, prompt):
+    def fn(config, prompt, key=None):
         calls.append(prompt)
         return GOOD_PROPOSAL
 
@@ -93,6 +94,34 @@ def test_pasted_proposal_needs_no_llm(repo):
     outcome = controller.diagnose_from_proposal(repo, GOOD_PROPOSAL)
     assert outcome.ok
     assert outcome.llm_raw == ""
+
+
+def test_llm_key_is_passed_to_transport(repo):
+    seen = {}
+
+    def fn(config, prompt, key=None):
+        seen["key"] = key
+        return GOOD_PROPOSAL
+
+    outcome = controller.diagnose_from_symptom(
+        repo, "bug", llm_config=CFG, llm_key="sk-session-1",
+        complete_fn=fn,
+    )
+    assert outcome.ok
+    assert seen["key"] == "sk-session-1"
+
+
+def test_llm_key_none_keeps_env_fallback_alive(repo):
+    seen = {}
+
+    def fn(config, prompt, key=None):
+        seen["key"] = key
+        return GOOD_PROPOSAL
+
+    controller.diagnose_from_symptom(
+        repo, "bug", llm_config=CFG, complete_fn=fn,
+    )
+    assert seen["key"] is None
 
 
 def test_progress_messages_fire_in_order(repo):

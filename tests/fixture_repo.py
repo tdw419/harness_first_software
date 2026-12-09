@@ -104,3 +104,25 @@ def repo(tmp_path):
     git(r, "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
     git(r, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
     return r
+
+# What qwen2.5-coder actually emits (observed live 2026-12-09): unprefixed
+# --- / +++ headers that plain `git apply` rejects; parse_solution must
+# normalize them to a/ b/ form.
+MODEL_STYLE_PROPOSAL = '''```test
+from calc import add
+
+
+def test_add_must_add():
+    assert add(2, 3) == 5, "add() subtracts instead of adding"
+```
+```patch
+--- calc.py
++++ calc.py
+@@ -1,5 +1,5 @@
+ def add(a, b):
+-    return a - b
++    return a + b
+
+
+ def sub(a, b):
+```'''

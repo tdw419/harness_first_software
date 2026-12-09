@@ -6,6 +6,8 @@ from harness_first.pipeline.proposal import (
     scan_test_code,
 )
 
+from fixture_repo import MODEL_STYLE_PROPOSAL
+
 
 GOOD = '''```test
 def test_repro():
@@ -91,6 +93,28 @@ def test_scan_bans_test_suppression_tricks(text, violation):
 def test_scan_rejects_unparseable_test():
     violations = scan_test_code("def broken(:\n    pass")
     assert violations[0].kind == "syntax"
+
+
+def test_parse_normalizes_model_style_headers():
+    p = parse_solution(MODEL_STYLE_PROPOSAL)
+    assert "--- a/calc.py" in p.patch_diff
+    assert "+++ b/calc.py" in p.patch_diff
+    assert "\n--- calc.py" not in p.patch_diff
+    assert p.patch_diff.endswith("\n")
+
+
+def test_parse_leaves_devnull_headers_alone():
+    p = parse_solution('''```test
+assert True
+```
+```patch
+--- /dev/null
++++ newfile.py
+@@ -0,0 +1 @@
++x = 1
+```''')
+    assert "--- /dev/null" in p.patch_diff
+    assert "+++ b/newfile.py" in p.patch_diff
 
 
 def test_scan_allows_legitimate_repro():

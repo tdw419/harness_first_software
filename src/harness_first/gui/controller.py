@@ -30,7 +30,7 @@ from ..pipeline.receipt import DESCRIPTION_CAP, make_receipt
 from ..pipeline.verifier import WorktreeVerifier
 
 ProgressFn = Callable[[str], None]
-CompleteFn = Callable[[LLMConfig, str], str]
+CompleteFn = Callable[[LLMConfig, str, "str | None"], str]
 
 MODULE_SRC_CAP = 20_000
 
@@ -49,7 +49,8 @@ class DiagnosisOutcome:
         return self.card is not None and self.card.verification.ok
 
 
-def _read_modules(repo: Path, names: Sequence[str]) -> dict[str, str]:
+def _read_modules(repo: Path, names: Sequence[str],
+                  include_test_style: bool = True) -> dict[str, str]:
     modules: dict[str, str] = {}
     for name in names:
         path = (repo / name).resolve()
@@ -60,6 +61,19 @@ def _read_modules(repo: Path, names: Sequence[str]) -> dict[str, str]:
         except OSError:
             continue
         modules[name] = src[:MODULE_SRC_CAP]
+    if include_test_style:
+        # show the model the repo's own test style — it must imitate the
+        # import lines, or its repro fails with NameError at GREEN
+        tests_dir = repo / "tests"
+        if tests_dir.is_dir():
+            for path in sorted(tests_dir.glob("test_*.py"))[:3]:
+                key = f"tests/{path.name}"
+                if key not in modules:
+                    try:
+                        modules[key] = path.read_text(
+                            encoding="utf-8")[:MODULE_SRC_CAP]
+                    except OSError:
+                        continue
     return modules
 
 
@@ -68,6 +82,7 @@ def diagnose_from_symptom(
     symptom: str,
     suspect_modules: Sequence[str] = (),
     llm_config: LLMConfig | None = None,
+    llm_key: str | None = None,
     complete_fn: CompleteFn | None = None,
     progress: ProgressFn | None = None,
     cancel: threading.Event | None = None,
@@ -92,7 +107,7 @@ def diagnose_from_symptom(
         modules = _read_modules(outcome.repo, suspect_modules)
         progress(f"prompting {cfg.model} @ {cfg.url}")
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
-        raw = fn(cfg, prompt)
+        raw = fn(cfg, prompt, llm_key)
         outcome.llm_raw = raw
         if cancel.is_set():
             outcome.cancelled = True

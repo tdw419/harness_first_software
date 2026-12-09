@@ -7,6 +7,7 @@ controller in a background thread with a cooperative cancel flag.
 """
 from .controller import DiagnosisOutcome, diagnose_from_proposal, diagnose_from_symptom
 from .app import HarnessGui, main
+from .settings import PRESETS, LLMSettings, SettingsStore
 
 __all__ = [
     "DiagnosisOutcome",
@@ -14,4 +15,7 @@ __all__ = [
     "diagnose_from_symptom",
     "HarnessGui",
     "main",
+    "LLMSettings",
+    "PRESETS",
+    "SettingsStore",
 ]

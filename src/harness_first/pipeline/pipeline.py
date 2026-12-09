@@ -24,6 +24,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from .patchapply import apply_patch
 from .proposal import Proposal, ProposalFormatError, parse_solution, scan_test_code
 from .verifier import VerificationResult, WorktreeVerifier
 
@@ -132,20 +133,12 @@ class PatchPipeline:
 
     def _apply_core(self, card: DiffCard, message: str) -> ApplyResult:
         diff = card.proposal.patch_diff
-        if not diff.endswith("\n"):
-            diff += "\n"
-        check = subprocess.run(
-            ["git", "-C", str(self.repo), "apply", "--check"],
-            input=diff, capture_output=True, text=True, timeout=60,
-        )
-        if check.returncode != 0:
-            raise PipelineError(f"git apply --check failed: {check.stderr.strip()}")
-        applied = subprocess.run(
-            ["git", "-C", str(self.repo), "apply"],
-            input=diff, capture_output=True, text=True, timeout=60,
-        )
-        if applied.returncode != 0:
-            raise PipelineError(f"git apply failed: {applied.stderr.strip()}")
+        ok, detail = apply_patch(self.repo, diff, check=True)
+        if not ok:
+            raise PipelineError(f"git apply --check failed: {detail}")
+        ok, detail = apply_patch(self.repo, diff)
+        if not ok:
+            raise PipelineError(f"git apply failed: {detail}")
         subprocess.run(
             ["git", "-C", str(self.repo), "add", "-A"],
             capture_output=True, text=True, timeout=60,

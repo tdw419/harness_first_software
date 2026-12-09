@@ -4,6 +4,7 @@ import pytest
 
 from fixture_repo import (
     GOOD_PROPOSAL,
+    MODEL_STYLE_PROPOSAL,
     NO_TESTS_PROPOSAL,
     REGRESSION_PATCH_PROPOSAL,
     VACUOUS_PROPOSAL,
@@ -26,6 +27,26 @@ def test_good_proposal_passes_all_three_gates(repo, verifier):
     assert all(g.passed for g in result.gates)
     assert result.gates[0].rc == 1          # RED means rc EXACTLY 1
     assert result.net_isolation in ("plain", "bwrap", "unshare_net")
+
+
+def test_model_style_unprefixed_diff_passes_all_three_gates(repo, verifier):
+    """qwen2.5-coder emits `--- calc.py` without a/ b/ prefixes; after
+    parse-time normalization the patch must apply and all gates pass."""
+    result = verifier.verify(parse_solution(MODEL_STYLE_PROPOSAL))
+    assert result.ok, result.proof_summary()
+    green = [g for g in result.gates if g.gate == "green"][0]
+    assert green.rc == 0
+    assert all(g.passed for g in result.gates)
+
+
+def test_model_dropped_context_line_still_applies(repo, verifier):
+    """Verbatim live qwen output: dropped a blank context line — no git
+    apply variant can take it; the patch(1) fuzz rung must."""
+    from conftest import MODEL_MISSING_CONTEXT_PROPOSAL
+    result = verifier.verify(parse_solution(MODEL_MISSING_CONTEXT_PROPOSAL))
+    assert result.ok, result.proof_summary()
+    green = [g for g in result.gates if g.gate == "green"][0]
+    assert green.rc == 0
     # teardown: no worktree residue
     out = subprocess.run(["git", "-C", str(repo), "worktree", "list"],
                          capture_output=True, text=True)

@@ -1,22 +1,21 @@
 """Tk console for the self-patching pipeline.
 
-Layout:
-    repo row          [repo path entry] [Browse]
-    symptom           [text]
-    suspect modules   [entry: comma-separated repo-relative paths]
-    pasted proposal   [text]        <- model-agnostic alternative to the LLM
-    actions           [Diagnose with LLM] [Verify proposal] [Cancel]
-    human gate        [commit message] [Apply] [Discard]   (Apply only after 3 gates pass)
-    proof             [readonly text: gate proof + scope + isolation]
-    diff              [readonly text: patch preview]
-    log               [readonly text: timestamped event lines]
+Two tabs:
+  1. Diagnose — repo row, symptom, suspect modules, pasted proposal,
+     actions, human gate, proof/diff/log panes.
+  2. Connection — provider preset combobox (Ollama / LM Studio / vLLM /
+     OpenRouter / OpenAI / Groq / DeepSeek / Mistral / Together / Custom),
+     base URL, model, API key (masked), remember-key opt-in, Test and
+     Save. Every preset speaks the OpenAI-compatible protocol handled by
+     the stdlib `pipeline.llm` client — no third-party LLM dependency.
 
 Skill laws honored here:
-- LLM + verification + git all run on a background thread; the mainloop
-  only drains a queue (cooperative cancel flag, checked between stages).
+- LLM + verification + git + connection probe all run on a background
+  thread; the mainloop only drains a queue (cooperative cancel flag).
 - every after() job id is tracked and cancelled by the guarded,
   idempotent teardown (_on_close) — no zombies, no stale ticks.
 - errors surface to the status line, never a modal traceback dialog.
+- the API key is never displayed back after entry and never logged.
 """
 from __future__ import annotations
 
@@ -27,10 +26,12 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext, ttk
 from pathlib import Path
 
+from ..pipeline.llm import LLMConfig, test_connection
 from ..pipeline.pipeline import PatchPipeline, PipelineError
 from ..pipeline.verifier import WorktreeVerifier
 from . import controller
 from .controller import DiagnosisOutcome
+from .settings import PRESETS, LLMSettings, SettingsStore
 
 POLL_MS = 100
 
@@ -44,12 +45,12 @@ class HarnessGui:
     """
 
     def __init__(self, master: tk.Tk | tk.Toplevel | None = None,
-                 complete_fn=None) -> None:
+                 complete_fn=None, settings_path=None) -> None:
         self._owns_root = master is None
         root = master if master is not None else tk.Tk()
         self.root: tk.Tk | tk.Toplevel = root
         root.title("harness_first — self-patching console")
-        root.geometry("880x720")
+        root.geometry("920x760")
 
         self._complete_fn = complete_fn
         self._worker: threading.Thread | None = None
@@ -59,24 +60,37 @@ class HarnessGui:
         self._closed = False
         self._after_jobs: set[str] = set()
 
-        self._build_widgets()
+        self.store = SettingsStore(settings_path)
+        self.store.load()
+
+        self.notebook = ttk.Notebook(root)
+        self.notebook.pack(fill="both", expand=True)
+        self.tab_diagnose = ttk.Frame(self.notebook)
+        self.tab_connection = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_diagnose, text="Diagnose")
+        self.notebook.add(self.tab_connection, text="Connection")
+
+        self._build_diagnose_tab()
+        self._build_connection_tab()
+        self._load_settings_into_widgets()
         self._set_llm_banner()
         self._schedule_poll()
 
-    # -- widget construction ---------------------------------------------------
+    # -- tab 1: diagnose ---------------------------------------------------------
 
-    def _build_widgets(self) -> None:
-        top = ttk.Frame(self.root); top.pack(fill="x", padx=8, pady=(8, 2))
+    def _build_diagnose_tab(self) -> None:
+        root = self.tab_diagnose
+        top = ttk.Frame(root); top.pack(fill="x", padx=8, pady=(8, 2))
         ttk.Label(top, text="target repo:").pack(side="left")
         self.repo_var = tk.StringVar(value="")
         self.repo_entry = ttk.Entry(top, textvariable=self.repo_var)
         self.repo_entry.pack(side="left", fill="x", expand=True, padx=6)
         ttk.Button(top, text="Browse…", command=self._browse).pack(side="left")
 
-        self.llm_banner = ttk.Label(self.root, foreground="#555")
+        self.llm_banner = ttk.Label(root, foreground="#555")
         self.llm_banner.pack(fill="x", padx=8)
 
-        box = ttk.Frame(self.root); box.pack(fill="both", expand=True, padx=8, pady=4)
+        box = ttk.Frame(root); box.pack(fill="both", expand=True, padx=8, pady=4)
 
         ttk.Label(box, text="describe the bug (prompted to the LLM):").grid(
             row=0, column=0, sticky="w")
@@ -118,19 +132,19 @@ class HarnessGui:
         self.discard_btn.pack(side="left")
 
         ttk.Label(box, text="gate proof:").grid(row=8, column=0, sticky="w", pady=(8, 0))
-        self.proof = scrolledtext.ScrolledText(box, height=7, state="disabled")
+        self.proof = scrolledtext.ScrolledText(box, height=6, state="disabled")
         self.proof.grid(row=9, column=0, sticky="nsew")
 
         ttk.Label(box, text="patch preview:").grid(row=10, column=0, sticky="w", pady=(8, 0))
-        self.diff = scrolledtext.ScrolledText(box, height=8, state="disabled")
+        self.diff = scrolledtext.ScrolledText(box, height=7, state="disabled")
         self.diff.grid(row=11, column=0, sticky="nsew")
 
         self.status_var = tk.StringVar(value="ready")
-        ttk.Label(self.root, textvariable=self.status_var,
+        ttk.Label(root, textvariable=self.status_var,
                   relief="sunken", anchor="w").pack(fill="x", padx=8, pady=(4, 0))
 
-        ttk.Label(self.root, text="event log:").pack(fill="x", padx=8, pady=(6, 0))
-        self.log = scrolledtext.ScrolledText(self.root, height=6, state="disabled")
+        ttk.Label(root, text="event log:").pack(fill="x", padx=8, pady=(6, 0))
+        self.log = scrolledtext.ScrolledText(root, height=5, state="disabled")
         self.log.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
         box.columnconfigure(0, weight=1)
@@ -138,13 +152,139 @@ class HarnessGui:
         box.rowconfigure(9, weight=1)
         box.rowconfigure(11, weight=2)
 
-    def _set_llm_banner(self) -> None:
-        cfg = controller.resolve_config()
-        key = "key present" if cfg.key_present else "no key (local mode)"
-        self.llm_banner.config(
-            text=f"LLM: {cfg.model} @ {cfg.url} — {key} (env: HFS_LLM_URL/HFS_LLM_KEY/HFS_LLM_MODEL)")
+    # -- tab 2: connection -------------------------------------------------------
 
-    # -- actions -----------------------------------------------------------------
+    def _build_connection_tab(self) -> None:
+        f = ttk.Frame(self.tab_connection)
+        f.pack(fill="both", expand=True, padx=12, pady=12)
+
+        ttk.Label(f, text="provider preset:").grid(row=0, column=0, sticky="w")
+        self.provider_combo = ttk.Combobox(
+            f, values=list(PRESETS), state="readonly", width=28)
+        self.provider_combo.grid(row=0, column=1, sticky="w", padx=6)
+        self.provider_combo.bind("<<ComboboxSelected>>", self._on_preset)
+
+        ttk.Label(f, text="base URL:").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.url_var = tk.StringVar()
+        ttk.Entry(f, textvariable=self.url_var, width=52).grid(
+            row=1, column=1, sticky="ew", padx=6, pady=(6, 0))
+
+        ttk.Label(f, text="model:").grid(row=2, column=0, sticky="w", pady=(6, 0))
+        self.model_var = tk.StringVar()
+        ttk.Entry(f, textvariable=self.model_var, width=52).grid(
+            row=2, column=1, sticky="ew", padx=6, pady=(6, 0))
+
+        ttk.Label(f, text="API key:").grid(row=3, column=0, sticky="w", pady=(6, 0))
+        self.key_entry = ttk.Entry(f, show="•", width=52)
+        self.key_entry.grid(row=3, column=1, sticky="ew", padx=6, pady=(6, 0))
+        self.key_state_label = ttk.Label(f, foreground="#555")
+        self.key_state_label.grid(row=4, column=1, sticky="w", padx=6)
+
+        self.remember_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            f, text="remember key on disk (settings file chmod 600 — "
+                    "leave OFF for shared machines)",
+            variable=self.remember_var).grid(
+            row=5, column=1, sticky="w", padx=6, pady=(8, 0))
+
+        btns = ttk.Frame(f); btns.grid(row=6, column=1, sticky="w", pady=(12, 0))
+        self.test_btn = ttk.Button(
+            btns, text="Test connection", command=self._on_test_connection)
+        self.test_btn.pack(side="left")
+        self.save_btn = ttk.Button(
+            btns, text="Save connection", command=self._on_save_settings)
+        self.save_btn.pack(side="left", padx=8)
+
+        hint = ttk.Label(
+            f, foreground="#555", justify="left", wraplength=640, text=(
+                "All presets speak the OpenAI-compatible protocol — Ollama, "
+                "LM Studio, vLLM, llama.cpp-server, OpenAI, OpenRouter, Groq, "
+                "DeepSeek, Mistral and Together all work with the same stdlib "
+                "client. Env vars (HFS_LLM_URL / HFS_LLM_KEY / HFS_LLM_MODEL) "
+                "are still honored when the fields here are left at defaults. "
+                "The key is masked, never logged, and only written to disk if "
+                "you check the box above."))
+        hint.grid(row=7, column=0, columnspan=2, sticky="w", pady=(16, 0))
+
+        f.columnconfigure(1, weight=1)
+
+    def _on_preset(self, _event=None) -> None:
+        preset = PRESETS.get(self.provider_combo.get())
+        if preset:
+            if preset["url"]:
+                self.url_var.set(preset["url"])
+            if preset["model"]:
+                self.model_var.set(preset["model"])
+
+    def _load_settings_into_widgets(self) -> None:
+        s = self.store.settings
+        self.provider_combo.set(s.provider)
+        self.url_var.set(s.url)
+        self.model_var.set(s.model)
+        self.remember_var.set(s.remember_key)
+        # the key is never echoed back into the entry
+        if s.remember_key and s.saved_key:
+            self.key_state_label.config(text="a key is saved on disk")
+        elif s.remember_key:
+            self.key_state_label.config(text="remember ON, but no key saved yet")
+
+    def _current_config(self) -> LLMConfig:
+        return LLMConfig(
+            url=self.url_var.get().strip() or "http://localhost:11434/v1",
+            model=self.model_var.get().strip() or "qwen2.5-coder:14b-64k",
+            key_present=bool(self._session_key()),
+        )
+
+    def _session_key(self) -> str | None:
+        """Typed key wins; then the opted-in saved key. Env remains the
+        fallback inside pipeline.llm.complete when this returns None."""
+        typed = self.key_entry.get().strip()
+        if typed:
+            return typed
+        s = self.store.settings
+        if s.remember_key and s.saved_key:
+            return s.saved_key
+        return None
+
+    def _on_test_connection(self) -> None:
+        cfg = self._current_config()
+        key = self._session_key()
+
+        def job():
+            ok, detail = test_connection(cfg, key)
+            self._events.put(("tested", (ok, detail)))
+
+        self._run_worker(job)
+
+    def _on_save_settings(self) -> None:
+        typed = self.key_entry.get().strip()
+        remember = bool(self.remember_var.get())
+        if typed and not remember:
+            self._set_status("key typed but remember is OFF — "
+                             "it will be used this session only")
+        s = LLMSettings(
+            provider=self.provider_combo.get() or "Custom",
+            url=self.url_var.get().strip(),
+            model=self.model_var.get().strip(),
+            remember_key=remember,
+            saved_key=typed if remember else self.store.settings.saved_key,
+        )
+        try:
+            self.store.save(s)
+        except OSError as exc:
+            self._set_status(f"could not save settings: {exc}")
+            return
+        self._set_llm_banner()
+        self._set_status(f"connection saved to {self.store.path}")
+
+    def _set_llm_banner(self) -> None:
+        cfg = self._current_config()
+        key = self._session_key()
+        key_desc = "key set (session)" if key else "no key (local mode)"
+        self.llm_banner.config(
+            text=f"LLM: {cfg.model} @ {cfg.url} — {key_desc}")
+
+    # -- shared actions ----------------------------------------------------------
 
     def _browse(self) -> None:
         path = filedialog.askdirectory(parent=self.root)
@@ -188,10 +328,13 @@ class HarnessGui:
             self._set_status("describe the bug first")
             return
         suspects = [m.strip() for m in self.modules_var.get().split(",") if m.strip()]
+        cfg = self._current_config()
+        key = self._session_key()
 
         def job():
             outcome = controller.diagnose_from_symptom(
                 repo, symptom, suspects,
+                llm_config=cfg, llm_key=key,
                 complete_fn=self._complete_fn,
                 progress=lambda m: self._events.put(("status", m)),
                 cancel=self._cancel,
@@ -275,6 +418,11 @@ class HarnessGui:
                 self._set_running(False)
             elif kind == "applied":
                 self._handle_applied(payload)
+            elif kind == "tested":
+                ok, detail = payload
+                self._set_status(
+                    ("connection OK — " if ok else "connection FAILED — ") + detail)
+                self._log_line(("OK " if ok else "FAILED ") + detail)
             elif kind == "crash":
                 self._set_status(str(payload))
                 self._log_line(f"ERROR {payload}")
@@ -325,6 +473,7 @@ class HarnessGui:
         state = "disabled" if running else "normal"
         self.diagnose_btn.config(state=state)
         self.verify_btn.config(state=state)
+        self.test_btn.config(state=state)
         self.cancel_btn.config(state="normal" if running else "disabled")
 
     def _set_status(self, text: str) -> None:

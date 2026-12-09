@@ -40,6 +40,31 @@ _BLOCK_RE = re.compile(
 )
 
 
+def normalize_diff_headers(diff: str) -> str:
+    """Canonicalize `--- path` / `+++ path` to git's `a/`/`b/` form.
+
+    Models (qwen2.5-coder observed live) emit unprefixed headers, which
+    `git apply` rejects. `--- /dev/null` / `+++ /dev/null` (new/deleted
+    files) are left alone. Trailing newline appended — fenced-block
+    extraction strips it and git apply requires it.
+    """
+    out: list[str] = []
+    for line in diff.splitlines():
+        if line.startswith("--- ") and line[4:].strip() != "/dev/null":
+            p = line[4:].strip()
+            if not p.startswith("a/"):
+                line = f"--- a/{p}"
+        elif line.startswith("+++ ") and line[4:].strip() != "/dev/null":
+            p = line[4:].strip()
+            if not p.startswith("b/"):
+                line = f"+++ b/{p}"
+        out.append(line)
+    text = "\n".join(out)
+    if not text.endswith("\n"):
+        text += "\n"
+    return text
+
+
 def parse_solution(text: str) -> Proposal:
     """Extract ```test and ```patch blocks; test MUST come first."""
     matches = _BLOCK_RE.findall(text)
@@ -59,7 +84,9 @@ def parse_solution(text: str) -> Proposal:
         raise ProposalFormatError("```test block is empty")
     if not patch_diff:
         raise ProposalFormatError("```patch block is empty")
-    return Proposal(test_code=test_code, patch_diff=patch_diff, raw=text)
+    return Proposal(test_code=test_code,
+                    patch_diff=normalize_diff_headers(patch_diff),
+                    raw=text)
 
 
 # -- reward-hacking static ban (x32 hardening) ------------------------------

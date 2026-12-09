@@ -65,6 +65,28 @@ def _git(repo, *args):
                    check=True, capture_output=True, text=True)
 
 
+# What qwen2.5-coder actually emits (observed live): dropped blank
+# context line — unfixable by --recount, needs patch --fuzz.
+MODEL_MISSING_CONTEXT_PROPOSAL = '''```test
+from calc import add
+
+
+def test_add_must_add():
+    assert add(2, 3) == 5, "add() subtracts instead of adding"
+```
+```patch
+--- calc.py
++++ calc.py
+@@ -1,4 +1,4 @@
+ def add(a, b):
+-    return a - b
++    return a + b
+
+ def sub(a, b):
+     return a - b
+```'''
+
+
 @pytest.fixture
 def repo(tmp_path):
     r = tmp_path / "proj"

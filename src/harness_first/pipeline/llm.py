@@ -23,14 +23,18 @@ import urllib.request
 from dataclasses import dataclass
 
 DEFAULT_URL = "http://localhost:11434/v1"
-DEFAULT_MODEL = "qwen2.5-coder:14b"
+DEFAULT_MODEL = "qwen2.5-coder:14b-64k"
 PROMPT_CAP = 60_000
 
 SYSTEM_BUGFIX_PROMPT = (
     "You are a bug-fixing agent bound by the Outside-In contract:\n"
     "1. Output EXACTLY two fenced blocks. First ```test: a self-contained\n"
-    "pytest reproduction that FAILS on current HEAD. Then ```patch: a\n"
-    "minimal unified diff fixing the root cause.\n"
+    "pytest reproduction that FAILS on current HEAD. The test block MUST\n"
+    "be a complete standalone pytest file — include ALL imports it needs\n"
+    "(e.g. `from calc import add`); a repro with missing imports is\n"
+    "rejected. No filename comments, no prose. Then ```patch: a minimal\n"
+    "unified diff fixing the root cause, with --- a/path / +++ b/path\n"
+    "headers and correct context lines (include every blank line).\n"
     "2. No shell tools. No free-form instructions. The tests judge you.\n"
     "3. Never include secrets, user content, or absolute home paths."
 )
@@ -81,6 +85,31 @@ def build_bugfix_prompt(receipt_json: str, modules: dict[str, str]) -> str:
             "scope enforcement failure — refuse to send"
         )
     return prompt
+
+
+def test_connection(config: LLMConfig, key: str | None = None,
+                    timeout_s: float = 6.0) -> tuple[bool, str]:
+    """Probe an OpenAI-compatible endpoint via GET /models.
+
+    Returns (ok, detail); detail lists model ids on success and is
+    key-scrubbed on failure. The key never appears in the result.
+    """
+    headers = {}
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    try:
+        req = urllib.request.Request(
+            f"{config.url.rstrip('/')}/models", headers=headers)
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body = json.loads(resp.read().decode())
+        models = body.get("data", [])
+        ids = [m.get("id", "?") for m in models[:8]]
+        detail = f"{len(models)} models available"
+        if ids:
+            detail += f": {', '.join(ids)}"
+        return True, detail
+    except Exception as exc:  # noqa: BLE001 — scrubbed and returned, not raised
+        return False, _scrub_secret(str(exc), key)
 
 
 def complete(config: LLMConfig, prompt: str, key: str | None = None,

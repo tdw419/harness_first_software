@@ -22,7 +22,7 @@ def test_construction_widgets_and_gate_disabled(tk_root):
         assert str(app.apply_btn["state"]) == "disabled"
         assert str(app.discard_btn["state"]) == "disabled"
         assert app.status_var.get() == "ready"
-        assert "HFS_LLM" in str(app.llm_banner["text"])
+        assert "LLM:" in str(app.llm_banner["text"]) and "@" in str(app.llm_banner["text"])
         assert app._after_jobs  # polling is live
     finally:
         app.close()
@@ -124,7 +124,7 @@ def test_repo_validation_blocks_diagnose_without_worker(tk_root):
 
 
 def test_real_thread_worker_end_to_end(tk_root, repo):
-    app = make_app(tk_root, complete_fn=lambda cfg, prompt: GOOD_PROPOSAL)
+    app = make_app(tk_root, complete_fn=lambda cfg, prompt, key=None: GOOD_PROPOSAL)
     try:
         app.repo_var.set(str(repo))
         app.symptom.insert("1.0", "add() subtracts instead of adding")
@@ -151,5 +151,147 @@ def test_idle_event_releases_buttons(tk_root):
         app._drain_events()
         assert str(app.diagnose_btn["state"]) == "normal"
         assert str(app.cancel_btn["state"]) == "disabled"
+    finally:
+        app.close()
+
+
+# --- Connection tab ---------------------------------------------------------
+
+def make_app_tmp(tk_root, tmp_path, complete_fn=None):
+    return HarnessGui(master=tk_root, complete_fn=complete_fn,
+                      settings_path=tmp_path / "llm_settings.json")
+
+
+def test_connection_tab_widgets_exist(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        assert app.notebook.tabs() and len(app.notebook.tabs()) == 2
+        assert app.notebook.tab(1, "text") == "Connection"
+        assert app.provider_combo.get() == "Ollama (local)"  # default preset
+        assert "11434" in app.url_var.get()
+        assert str(app.key_entry["show"])  # masked
+    finally:
+        app.close()
+
+
+def test_preset_selection_fills_url_and_model(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("OpenAI")
+        app._on_preset()
+        assert app.url_var.get() == "https://api.openai.com/v1"
+        assert app.model_var.get() == "gpt-4o-mini"
+        app.provider_combo.set("Ollama (local)")
+        app._on_preset()
+        assert "11434" in app.url_var.get()
+    finally:
+        app.close()
+
+
+def test_save_without_remember_never_persists_key(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.key_entry.insert("0", "sk-typed-secret")
+        app._on_save_settings()
+        raw = (tmp_path / "llm_settings.json").read_text()
+        assert "sk-typed-secret" not in raw          # opt-out = no key on disk
+        assert app.store.settings.url == app.url_var.get()
+    finally:
+        app.close()
+
+
+def test_save_with_remember_persists_key_0600(tk_root, tmp_path):
+    import stat as stat_module
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.remember_var.set(True)
+        app.key_entry.insert("0", "sk-typed-secret")
+        app._on_save_settings()
+        path = tmp_path / "llm_settings.json"
+        assert "sk-typed-secret" in path.read_text()
+        assert stat_module.S_IMODE(path.stat().st_mode) == 0o600
+        # key is never echoed back into the entry on reload
+        app2 = make_app_tmp(tk_root, tmp_path)
+        try:
+            assert app2.key_entry.get() == ""
+            assert app2._session_key() == "sk-typed-secret"  # but it works
+            assert "saved on disk" in str(app2.key_state_label["text"])
+        finally:
+            app2.close()
+    finally:
+        app.close()
+
+
+def test_typed_key_wins_over_saved_key(tk_root, tmp_path):
+    path = tmp_path / "llm_settings.json"
+    from harness_first.gui.settings import SettingsStore, LLMSettings
+    SettingsStore(path).save(LLMSettings(remember_key=True, saved_key="sk-saved"))
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        assert app._session_key() == "sk-saved"
+        app.key_entry.insert("0", "sk-session")
+        assert app._session_key() == "sk-session"
+    finally:
+        app.close()
+
+
+def test_banner_reflects_connection_fields(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.provider_combo.set("Groq")
+        app._on_preset()
+        app.model_var.set("llama-3.1-8b-instant")
+        app.key_entry.insert("0", "sk-groq")
+        app._set_llm_banner()
+        banner = str(app.llm_banner["text"])
+        assert "llama-3.1-8b-instant" in banner
+        assert "key set (session)" in banner
+        assert "sk-groq" not in banner     # never leak the key into the UI
+    finally:
+        app.close()
+
+
+def test_diagnose_uses_connection_tab_settings(tk_root, tmp_path, repo):
+    seen = {}
+
+    def spy(config, prompt, key=None):
+        seen["url"] = config.url
+        seen["model"] = config.model
+        seen["key"] = key
+        return GOOD_PROPOSAL
+
+    app = make_app_tmp(tk_root, tmp_path, complete_fn=spy)
+    try:
+        app.repo_var.set(str(repo))
+        app.symptom.insert("1.0", "add() subtracts instead of adding")
+        app.provider_combo.set("OpenAI")
+        app._on_preset()
+        app.key_entry.insert("0", "sk-openai-test")
+        app._on_diagnose()
+        deadline = __import__("time").time() + 120
+        while __import__("time").time() < deadline:
+            app.root.update()
+            __import__("time").sleep(0.02)
+            if "url" in seen:
+                break
+        assert seen["url"] == "https://api.openai.com/v1"
+        assert seen["model"] == "gpt-4o-mini"
+        assert seen["key"] == "sk-openai-test"
+    finally:
+        app.close()
+
+
+def test_test_connection_button_reports_to_status(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.url_var.set("http://127.0.0.1:1/v1")   # nothing listens there
+        app._on_test_connection()
+        deadline = __import__("time").time() + 30
+        while __import__("time").time() < deadline:
+            app.root.update()
+            __import__("time").sleep(0.02)
+            if "connection" in app.status_var.get():
+                break
+        assert "connection FAILED" in app.status_var.get()
     finally:
         app.close()

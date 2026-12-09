@@ -35,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from ..common.isolation import IsolationLevel, probe, wrap_cmd
+from .patchapply import apply_patch
 from .proposal import Proposal
 
 NET_ISOLATION = "net_isolation"
@@ -202,19 +203,7 @@ class WorktreeVerifier:
         return proc
 
     def _apply_patch(self, wt: Path, diff: str) -> tuple[bool, str]:
-        # git apply needs the patch to end with a newline; fenced-block
-        # extraction strips trailing whitespace.
-        if not diff.endswith("\n"):
-            diff += "\n"
-        for extra in ([], ["--recount"]):
-            proc = subprocess.run(
-                ["git", "apply"] + extra,
-                cwd=str(wt), input=diff, capture_output=True, text=True, timeout=60,
-            )
-            if proc.returncode == 0:
-                note = "" if not extra else " (via --recount fallback)"
-                return True, f"applied{note}"
-        return False, f"git apply failed: {proc.stderr.strip()}"
+        return apply_patch(wt, diff)
 
     def _pytest(self, wt: Path, targets: tuple[str, ...]) -> tuple[int | None, str]:
         cmd = [self.python, "-m", "pytest", "-x", "-q", *targets]
