@@ -115,7 +115,8 @@ def test_full_two_tier_pipeline(tmp_path):
     # --- reversibility: undo deactivation chain ---
     assert len(registry.journal) >= 1
     registry.journal.undo_last()
-    assert registry.get("word_count").status.value == "revoked"
+    assert registry.get("word_count").status.value == "staged"
+    assert any(e.type == "extension.undo" for e in log)
 
 
 def test_malicious_synthesis_is_blocked_end_to_end(tmp_path):

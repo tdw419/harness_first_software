@@ -45,6 +45,8 @@ ScopeCheck = Callable[[dict[str, Any], dict[str, Any]], None]
 
 def _fs_under_root_scope(params: dict[str, Any], scopes: dict[str, Any]) -> None:
     """Scope check for fs.* methods: 'path' must stay under scopes['root']."""
+    if "root" not in scopes or not scopes["root"]:
+        raise CapabilityDenied("missing 'root' scope")
     root = Path(scopes["root"]).resolve()
     path = Path(params.get("path", "")).resolve()
     if root != path and root not in path.parents:
@@ -128,7 +130,8 @@ class CapabilityBroker:
             raise CapabilityDenied(denial)
         try:
             result = self._methods[method](**params)
-        except CapabilityDenied:
+        except CapabilityDenied as exc:
+            self._log.emit("capability.denied", method=method, reason=str(exc))
             raise
         except Exception as exc:  # host method failure — still an audit event
             self._log.emit("capability.error", method=method, error=str(exc))
@@ -157,6 +160,8 @@ class CapabilityBroker:
         return None
 
     def _rate_ok(self, token: str, rate_per_sec: float) -> bool:
+        if rate_per_sec <= 0:
+            return False
         state = self._rate.setdefault(token, _RateState())
         now = time.monotonic()
         if now - state.window_start >= 1.0:

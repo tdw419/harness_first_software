@@ -79,3 +79,32 @@ def repo(tmp_path):
 @pytest.fixture
 def verifier(repo):
     return WorktreeVerifier(repo, timeout_s=90)
+
+
+# --- Tk (skill law: ONE session-scoped root; tests never build their own) ---
+
+@pytest.fixture(scope="session")
+def tk_root():
+    try:
+        import tkinter as tk
+        root = tk.Tk()
+    except Exception as exc:  # no display in CI/headless runs
+        pytest.skip(f"no Tk display available: {exc}")
+    root.withdraw()
+    yield root
+    try:
+        root.destroy()
+    except tk.TclError:  # noqa: F821 — tk is imported inside the try above
+        pass
+
+
+@pytest.fixture
+def reap_tk(tk_root):
+    """Reap leftover widgets after each Tk test — destroyed apps leave
+    chrome frames on the shared root; accumulation squeezes later tests."""
+    yield tk_root
+    for w in list(tk_root.winfo_children()):
+        try:
+            w.destroy()
+        except tk.TclError:
+            pass

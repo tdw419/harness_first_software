@@ -91,3 +91,18 @@ def test_eventlog_jsonl_sink(tmp_path):
     lines = path.read_text().strip().splitlines()
     assert [json.loads(l)["type"] for l in lines] == ["a", "b"]
     assert json.loads(lines[1])["y"] == "two"
+
+
+def test_p1_5_task_final_emitted_when_executor_raises():
+    log = EventLog()
+
+    def failing_executor(task, feedback):
+        raise RuntimeError("llm down")
+
+    h = Harness(failing_executor, lambda t, o: Verdict(ok=True, passed=1, total=1), log=log)
+    with pytest.raises(RuntimeError, match="llm down"):
+        h.run(Task(id="t-err", description="boom", max_attempts=2))
+    finals = log.events("task.final")
+    assert len(finals) == 1
+    assert finals[0].payload["ok"] is False
+    assert "llm down" in finals[0].payload.get("error", "")

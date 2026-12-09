@@ -67,36 +67,47 @@ class Harness:
         # NB: identity checks, not `or` — EventLog/CapabilityBroker define
         # __len__/truthiness and an EMPTY log is falsy, so `log or EventLog()`
         # would silently discard the caller's log and break the audit trail.
-        self.broker = broker if broker is not None else CapabilityBroker(log=log)
         self.log = log if log is not None else EventLog()
+        self.broker = broker if broker is not None else CapabilityBroker(log=self.log)
 
     def run(self, task: Task) -> TaskOutcome:
         outcome = TaskOutcome(task_id=task.id, ok=False, attempts=0)
         feedback: str | None = None
         self.log.emit("task.start", task_id=task.id, description=task.description)
-        for attempt in range(1, task.max_attempts + 1):
-            outcome.attempts = attempt
-            self.log.emit("attempt.start", task_id=task.id, attempt=attempt)
-            output = self.executor(task, feedback)
-            verdict = self.verifier(task, output)
-            outcome.verdicts.append(verdict)
-            self.log.emit(
-                "attempt.verdict",
-                task_id=task.id,
-                attempt=attempt,
-                ok=verdict.ok,
-                passed=verdict.passed,
-                total=verdict.total,
-            )
-            if verdict.ok:
-                outcome.ok = True
+        error: str | None = None
+        try:
+            for attempt in range(1, task.max_attempts + 1):
+                outcome.attempts = attempt
+                self.log.emit("attempt.start", task_id=task.id, attempt=attempt)
+                output = self.executor(task, feedback)
+                verdict = self.verifier(task, output)
+                outcome.verdicts.append(verdict)
+                self.log.emit(
+                    "attempt.verdict",
+                    task_id=task.id,
+                    attempt=attempt,
+                    ok=verdict.ok,
+                    passed=verdict.passed,
+                    total=verdict.total,
+                )
+                if verdict.ok:
+                    outcome.ok = True
+                    outcome.output = output
+                    outcome.feedback_last = verdict.feedback()
+                    break
+                feedback = verdict.feedback()
                 outcome.output = output
-                outcome.feedback_last = verdict.feedback()
-                break
-            feedback = verdict.feedback()
-            outcome.output = output
-        outcome.feedback_last = feedback if not outcome.ok else outcome.feedback_last
-        self.log.emit(
-            "task.final", task_id=task.id, ok=outcome.ok, attempts=outcome.attempts
-        )
-        return outcome
+            outcome.feedback_last = feedback if not outcome.ok else outcome.feedback_last
+            return outcome
+        except Exception as exc:
+            error = f"{type(exc).__name__}: {exc}"
+            raise
+        finally:
+            final_payload: dict[str, Any] = {
+                "task_id": task.id,
+                "ok": outcome.ok,
+                "attempts": outcome.attempts,
+            }
+            if error is not None:
+                final_payload["error"] = error
+            self.log.emit("task.final", **final_payload)

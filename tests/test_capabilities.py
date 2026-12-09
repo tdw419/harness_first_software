@@ -79,3 +79,43 @@ def test_denials_are_audited(broker, tmp_path):
 def test_unknown_method_grant_rejected(broker):
     with pytest.raises(ValueError, match="unknown methods"):
         broker.grant("sneaky", methods=["net.fetch"])
+
+
+# --- P1-2 regression tests -------------------------------------------------
+
+
+def test_p1_2_missing_root_scope_raises_capability_denied_and_audits():
+    log = EventLog()
+    b = CapabilityBroker(log=log)
+    b.register_method("fs.read_text", lambda path: "secret")
+    cap = b.grant("no-root", methods=["fs.read_text"], scopes={})
+    with pytest.raises(CapabilityDenied, match="root"):
+        b.invoke(cap.token, "fs.read_text", path="/etc/passwd")
+    assert len(log.events("capability.denied")) == 1
+
+
+def test_p1_2_handler_raised_capability_denied_is_audited():
+    log = EventLog()
+    b = CapabilityBroker(log=log)
+
+    def guarded(x):
+        raise CapabilityDenied("handler rejected x")
+
+    b.register_method("custom.op", guarded)
+    cap = b.grant("op", methods=["custom.op"])
+    with pytest.raises(CapabilityDenied, match="handler rejected"):
+        b.invoke(cap.token, "custom.op", x=1)
+    denials = log.events("capability.denied")
+    assert len(denials) == 1
+    assert "handler rejected" in denials[0].payload["reason"]
+
+
+def test_p1_2_zero_or_negative_rate_limit_denies_all(tmp_path):
+    log = EventLog()
+    b = CapabilityBroker(log=log)
+    b.register_method("fs.read_text", lambda path: "ok")
+    for rate in (0, -5):
+        cap = b.grant(f"r{rate}", methods=["fs.read_text"],
+                      scopes={"root": str(tmp_path)}, rate_per_sec=rate)
+        with pytest.raises(CapabilityDenied, match="rate limit"):
+            b.invoke(cap.token, "fs.read_text", path=str(tmp_path / "a"))
