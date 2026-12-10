@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Sequence
 
+from ..pipeline.acp import complete_acp
 from ..pipeline.corpus import append_record
 from ..pipeline.llm import (
     LLMConfig,
@@ -38,6 +39,15 @@ ProgressFn = Callable[[str], None]
 CompleteFn = Callable[..., str]  # (config, prompt, key=None, workdir=None)
 
 MODULE_SRC_CAP = 20_000
+
+
+def transport_of(cfg: LLMConfig) -> str:
+    """Normalize a config to one of the three generator transports.
+    Legacy configs without `transport` keep the CLI-by-command default."""
+    t = getattr(cfg, "transport", "")
+    if t in ("http", "cli", "acp"):
+        return t
+    return "cli" if getattr(cfg, "command", "") else "http"
 
 # Shown to CLI generators only: they run INSIDE a throwaway worktree and
 # must know that exploring is welcome but the two-block output is the
@@ -130,9 +140,15 @@ def diagnose_from_symptom(
         return outcome
     cfg = llm_config or resolve_config()
     fn = complete_fn or complete
-    is_cli = bool(getattr(cfg, "command", ""))
-    generator = (shlex.split(cfg.command)[0] if is_cli
-                 else f"{cfg.model} @ {cfg.url}")
+    transport = transport_of(cfg)
+    is_stateful = transport in ("cli", "acp")   # worktree + env note apply
+    command_given = bool(getattr(cfg, "command", ""))
+    if transport == "acp":
+        generator = f"{shlex.split(cfg.command)[0]} (ACP)"
+    elif command_given:
+        generator = shlex.split(cfg.command)[0]
+    else:
+        generator = f"{cfg.model} @ {cfg.url}"
     try:
         progress("building redacted bug receipt")
         receipt = make_receipt(symptom[:DESCRIPTION_CAP], {}, [])
@@ -143,7 +159,7 @@ def diagnose_from_symptom(
                      + ", ".join(missing))
         progress(f"prompting {generator}")
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
-        if is_cli:
+        if is_stateful:
             prompt = prompt + "\n\n" + GENERATOR_ENV_NOTE
         if feedback:
             # execution feedback > one-shot (the Databricks finding): the
@@ -153,7 +169,7 @@ def diagnose_from_symptom(
                 "gates. Gate proof:\n" + feedback[:FEEDBACK_CAP]
                 + "\nRegenerate your two-block proposal: fix exactly what "
                 "the proof shows.")
-        if is_cli and len(prompt) > PROMPT_CAP:
+        if is_stateful and len(prompt) > PROMPT_CAP:
             raise LLMError(
                 f"prompt exceeds {PROMPT_CAP} chars after generator note")
         outcome.suspect_modules = list(suspect_modules)
@@ -168,13 +184,15 @@ def diagnose_from_symptom(
         if cancel.is_set():
             outcome.cancelled = True
             return outcome
-        if is_cli:
-            # CLI generators never touch the real repo: they get a
-            # throwaway detached worktree; complete_fn (if injected)
+        if is_stateful:
+            # CLI and ACP generators never touch the real repo: they get
+            # a throwaway detached worktree; complete_fn (if injected)
             # must accept the workdir kwarg.
             with generator_workdir(outcome.repo) as gen_dir:
                 if complete_fn is None:
-                    raw = complete_cli(cfg, prompt, gen_dir, cancel=cancel)
+                    runner = (complete_acp if transport == "acp"
+                              else complete_cli)
+                    raw = runner(cfg, prompt, gen_dir, cancel=cancel)
                 else:
                     raw = fn(cfg, prompt, llm_key, workdir=gen_dir)
         else:

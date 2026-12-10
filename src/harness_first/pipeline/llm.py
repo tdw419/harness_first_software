@@ -68,20 +68,26 @@ class LLMConfig:
     url: str
     model: str
     key_present: bool   # NEVER the raw key — existence only
-    command: str = ""   # non-empty => CLI generator (installed agent)
+    command: str = ""   # non-empty => stateful generator (CLI or ACP)
+    transport: str = "cli"  # "http" | "cli" | "acp"; default keeps the
+    # legacy CLI-by-command behavior for callers that don't set it
 
     def describe(self) -> dict:
         return {"url": self.url, "model": self.model,
-                "key_present": self.key_present, "is_cli": bool(self.command)}
+                "key_present": self.key_present, "is_cli": bool(self.command),
+                "transport": self.transport}
 
 
 def resolve_config(env: dict[str, str] | None = None) -> LLMConfig:
     e = env if env is not None else os.environ
+    command = e.get("HFS_LLM_COMMAND", "")
     return LLMConfig(
         url=e.get("HFS_LLM_URL", DEFAULT_URL),
         model=e.get("HFS_LLM_MODEL", DEFAULT_MODEL),
         key_present=bool(e.get("HFS_LLM_KEY")),
-        command=e.get("HFS_LLM_COMMAND", ""),
+        command=command,
+        transport=e.get("HFS_LLM_TRANSPORT", "")
+        or ("cli" if command else "http"),
     )
 
 

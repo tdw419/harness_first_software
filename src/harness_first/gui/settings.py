@@ -52,6 +52,15 @@ PRESETS: dict[str, dict[str, str]] = {
                      "command": "gemini -p {prompt}"},
     "agy-ask (CLI)": {"kind": "cli", "url": "", "model": "agy-ask",
                       "command": "agy-ask"},
+    # ACP presets: installed agents exposing an Agent Client Protocol
+    # stdio server (`<agent> acp`) — newline-delimited JSON-RPC 2.0,
+    # handled by the stdlib `pipeline.acp` client. Prompts travel inside
+    # session/prompt, never as a {prompt} argv token.
+    "Antigravity (ACP)": {"kind": "acp", "url": "", "model": "agy",
+                          "command": "agy acp"},
+    "OpenCode (ACP)": {"kind": "acp", "url": "", "model": "opencode",
+                       "command": "opencode acp"},
+    "Custom ACP": {"kind": "acp", "url": "", "model": "acp", "command": ""},
     "Custom": {"kind": "http", "url": "", "model": "", "command": ""},
     "Custom CLI": {"kind": "cli", "url": "", "model": "cli", "command": ""},
 }
@@ -66,8 +75,10 @@ class LLMSettings:
     model: str = PRESETS[DEFAULT_PROVIDER]["model"]
     remember_key: bool = False
     saved_key: str = ""   # only ever persisted when remember_key is True
-    kind: str = "http"    # "http" (OpenAI-compatible) or "cli" (installed agent)
-    command: str = ""     # CLI kind: command template, {prompt} token or stdin
+    kind: str = "http"    # "http" (OpenAI-compatible), "cli" (installed
+                          # agent) or "acp" (stdio JSON-RPC 2.0 server)
+    command: str = ""     # cli/acp kinds: command template; {prompt}
+                          # token for CLI stdin-substitution, never for ACP
 
 
 def default_settings_path() -> Path:
@@ -98,7 +109,7 @@ class SettingsStore:
         s = LLMSettings(**data)
         if s.provider not in PRESETS:
             s.provider = "Custom"
-        if s.kind not in ("http", "cli"):
+        if s.kind not in ("http", "cli", "acp"):
             s.kind = "http"
         if not s.remember_key:
             s.saved_key = ""   # a stale key behind a disabled opt-in is dead
@@ -118,7 +129,7 @@ class SettingsStore:
                     or not isinstance(snap, dict):
                 continue   # deny-by-default: malformed entries are dropped
             out[name] = {f: str(snap.get(f, "")) for f in fields}
-            if out[name]["kind"] not in ("http", "cli"):
+            if out[name]["kind"] not in ("http", "cli", "acp"):
                 out[name]["kind"] = "http"   # clamp invalid kinds
         return out
 

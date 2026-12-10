@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from harness_first.pipeline.acp import complete_acp, test_acp_connection
+from harness_first.pipeline.acp import complete_acp
+from harness_first.pipeline.acp import test_acp_connection as acp_probe
 from harness_first.pipeline.llm import LLMConfig, LLMError, generator_workdir
 from harness_first.gui.settings import PRESETS, SettingsStore
 
@@ -235,20 +236,20 @@ def test_complete_acp_empty_command_raises():
 # -- zero-token probe ----------------------------------------------------------
 
 def test_test_acp_connection_reports_missing_binary():
-    ok, detail = test_acp_connection("no-such-acp-agent-xyz")
+    ok, detail = acp_probe("no-such-acp-agent-xyz")
     assert not ok
     assert "not found on PATH" in detail
 
 
 def test_test_acp_connection_empty_command():
-    ok, detail = test_acp_connection("  ")
+    ok, detail = acp_probe("  ")
     assert not ok
     assert "no command" in detail
 
 
 def test_test_acp_connection_finds_binary(acp_bin):
     _install(acp_bin, "mock-acp", MOCK_HAPPY)
-    ok, detail = test_acp_connection("mock-acp")
+    ok, detail = acp_probe("mock-acp")
     assert ok
     assert "mock-acp available" in detail
 
@@ -262,7 +263,7 @@ def test_test_acp_connection_uses_discovery_fallback(
     script.chmod(0o755)
     monkeypatch.setenv("PATH", "/usr/bin:/bin")            # not on PATH
     monkeypatch.setenv("HFS_HARNESS_PATHS", str(tools))
-    ok, detail = test_acp_connection("fakedisc-acp")
+    ok, detail = acp_probe("fakedisc-acp")
     assert ok
     assert "fakedisc-acp available" in detail
 
