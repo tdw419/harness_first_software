@@ -118,17 +118,18 @@
       "difficulty": "mechanical"
     },
     "r10": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Rule Memory UI in Diagnose Tab (Prior-Failures Panel + Record Discard)",
       "ticket": ".factory/tickets/r10_gui_memory_ui.md",
       "receipt": ".factory/receipts/r10_gui_memory_ui.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T16:05:13.704300+00:00",
       "claimed_at": "2026-12-10T16:06:18+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T16:20:00+00:00",
+      "commit": "cdbdc2a",
       "files": [
         "src/harness_first/gui/app.py",
+        "src/harness_first/pipeline/memory.py",
         "tests/test_gui_memory_ui.py",
         "README.md"
       ],
