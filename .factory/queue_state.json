@@ -44,13 +44,13 @@
       "difficulty": "medium"
     },
     "r6": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "SQLite FTS5 Failure and Rule Memory",
       "ticket": ".factory/tickets/r6_rule_memory_fts5.md",
       "receipt": ".factory/receipts/r6_rule_memory_fts5.md",
-      "claimed_by": null,
+      "claimed_by": "hermes-glm",
       "opened": "2026-12-10T12:36:33.664434+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T13:04:30.017807+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
