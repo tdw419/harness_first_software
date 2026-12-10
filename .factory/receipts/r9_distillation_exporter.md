@@ -35,7 +35,6 @@ smoke of the installed console script on a synthetic 1-task corpus
 ## Commands and outputs (paired in the same fence)
 
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software
 uv run pytest tests/test_export_corpus.py -q
 ```
 
@@ -45,7 +44,6 @@ uv run pytest tests/test_export_corpus.py -q
 ```
 
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software
 uv run pytest -q
 ```
 
@@ -56,7 +54,6 @@ uv run pytest -q
 ```
 
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software
 uv run harness-first-export \
   --accepted "$TMPDIR/r9smoke/corpus.jsonl" \
   --rejected "$TMPDIR/r9smoke/rejected.jsonl" \
@@ -76,9 +73,9 @@ cat "$TMPDIR/r9smoke/out/dpo.jsonl"
   "parse_warnings": 0,
   "applied_only": false
 }
-600 /home/jericho/.hermes/cache/scratch/r9smoke/out/dpo.jsonl
-600 /home/jericho/.hermes/cache/scratch/r9smoke/out/sft.jsonl
-600 /home/jericho/.hermes/cache/scratch/r9smoke/out/summary.json
+600 $TMPDIR/r9smoke/out/dpo.jsonl
+600 $TMPDIR/r9smoke/out/sft.jsonl
+600 $TMPDIR/r9smoke/out/summary.json
 {"prompt": "fix the widget", "chosen": "--- a\n+++ b", "rejected": "--- a\n+++ broken", "failed_gate": "green"}
 ```
 

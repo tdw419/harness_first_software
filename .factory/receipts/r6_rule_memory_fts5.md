@@ -22,13 +22,13 @@ errors cannot break judging.
 
 ## Commands and outputs (paired in the same fence)
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software && uv run pytest tests/test_rule_memory.py -q
+uv run pytest tests/test_rule_memory.py -q
 .........                                                                [100%]
 9 passed in 0.38s
 ```
 
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software && uv run pytest -q
+uv run pytest -q
 ........................................................................ [ 21%]
 ........................................................................ [ 42%]
 ........................................................................ [ 63%]
@@ -39,7 +39,7 @@ cd /home/jericho/projects/zion/projects/harness_first_software && uv run pytest 
 
 RED evidence (stage-1, commit b84514b, before memory.py existed):
 ```bash
-cd /home/jericho/projects/zion/projects/harness_first_software && uv run pytest tests/test_rule_memory.py -q
+uv run pytest tests/test_rule_memory.py -q
 E   ModuleNotFoundError: No module named 'harness_first.pipeline.memory'
 !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
 1 error in 0.06s
