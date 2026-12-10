@@ -159,14 +159,16 @@ def test_idle_event_releases_buttons(tk_root):
 
 def make_app_tmp(tk_root, tmp_path, complete_fn=None):
     return HarnessGui(master=tk_root, complete_fn=complete_fn,
-                      settings_path=tmp_path / "llm_settings.json")
+                      settings_path=tmp_path / "llm_settings.json",
+                      projects_path=tmp_path / "projects.json")
 
 
 def test_connection_tab_widgets_exist(tk_root, tmp_path):
     app = make_app_tmp(tk_root, tmp_path)
     try:
-        assert app.notebook.tabs() and len(app.notebook.tabs()) == 2
+        assert app.notebook.tabs() and len(app.notebook.tabs()) == 3
         assert app.notebook.tab(1, "text") == "Connection"
+        assert app.notebook.tab(2, "text") == "Projects"
         assert app.provider_combo.get() == "Ollama (local)"  # default preset
         assert "11434" in app.url_var.get()
         assert str(app.key_entry["show"])  # masked
@@ -393,5 +395,86 @@ def test_bind_discovered_empty_results_shows_not_found_note(tk_root, tmp_path):
     try:
         app._bind_discovered([])
         assert "no installed harnesses found" in app.discovered_label.cget("text")
+    finally:
+        app.close()
+
+
+# -- Projects tab -----------------------------------------------------------------
+
+def _seed_profile(tmp_path):
+    from harness_first.gui.projects import ProjectProfile, ProjectsStore
+    store = ProjectsStore(tmp_path / "projects.json")
+    profile = ProjectProfile(
+        name="xTunes", repo=str(tmp_path / "itunes_for_linux"),
+        suspects=["src/itunes_for_linux/library.py"],
+        test_args=["tests"], pass_display=True,
+        launch_cmd="sleep 0")
+    store.save([profile])
+    return profile
+
+
+def test_projects_tab_save_use_and_knobs(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.pf_name_var.set("xTunes")
+        app.pf_repo_var.set(str(tmp_path / "itunes_for_linux"))
+        app.pf_suspects_var.set("src/itunes_for_linux/library.py, src/itunes_for_linux/store.py")
+        app.pf_test_args_var.set("tests")
+        app.pf_launch_var.set("sleep 0")
+        app.pf_display_var.set(True)
+        app._on_profile_save()
+        assert "saved profile 'xTunes'" in app.status_var.get()
+        assert app.projects_list.size() == 1
+
+        app.projects_list.selection_set(0)
+        app._on_profile_use()
+        assert app._active_profile is not None
+        assert app._active_profile.name == "xTunes"
+        assert app.repo_var.get() == str(tmp_path / "itunes_for_linux")
+        assert "src/itunes_for_linux/library.py" in app.modules_var.get()
+        assert app.notebook.select() == str(app.tab_diagnose)
+        assert app._profile_knobs() == {
+            "test_args": ["tests"], "python": "", "pass_display": True,
+            "timeout_s": 120.0}
+
+        app.projects_list.selection_set(0)
+        app._on_profile_delete()
+        assert app.projects_list.size() == 0
+        assert app._active_profile is None        # dropped with its profile
+    finally:
+        app.close()
+
+
+def test_projects_tab_launch_does_not_block(tk_root, tmp_path, monkeypatch):
+    _seed_profile(tmp_path)
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.projects_list.selection_set(0)
+        calls = {}
+
+        def fake_popen(cmd, cwd, stdin, stdout, stderr, start_new_session):
+            calls["cmd"] = cmd
+            calls["cwd"] = cwd
+            calls["start_new_session"] = start_new_session
+            return None
+
+        monkeypatch.setattr("harness_first.gui.app.subprocess.Popen",
+                            fake_popen)
+        app._on_profile_launch()
+        assert "launched: sleep 0" in app.status_var.get()
+        assert calls["start_new_session"] is True
+        assert calls["cwd"] == str(tmp_path / "itunes_for_linux")
+    finally:
+        app.close()
+
+
+def test_projects_tab_rejects_profile_without_name_or_repo(tk_root, tmp_path):
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        app.pf_name_var.set("")
+        app.pf_repo_var.set("")
+        app._on_profile_save()
+        assert "needs at least a name and repo" in app.status_var.get()
+        assert app.projects_list.size() == 0
     finally:
         app.close()

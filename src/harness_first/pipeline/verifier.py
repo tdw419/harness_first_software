@@ -86,14 +86,23 @@ class WorktreeVerifier:
         timeout_s: float = 120.0,
         memory_mb: int = 1024,
         log=None,
+        pass_display: bool = False,
     ):
         self.repo = Path(repo_path).resolve()
-        self.python = python or sys.executable
+        self.python = python or self._autodetect_python()
         self.target_tests = target_tests
         self.timeout_s = timeout_s
         self.memory_mb = memory_mb
         self.log = log
+        self.pass_display = pass_display
         self.net_level = probe(allow_net=False)
+
+    def _autodetect_python(self) -> str:
+        """The target repo's own .venv wins: harness_first's interpreter
+        lacks the project's deps (mutagen, the package itself), and Gate 1
+        would die at rc=2 (collection error) instead of judging anything."""
+        cand = self.repo / ".venv" / "bin" / "python"
+        return str(cand) if cand.is_file() else sys.executable
 
     # -- public ---------------------------------------------------------------
 
@@ -178,8 +187,8 @@ class WorktreeVerifier:
             result.failed_gate = "green"
             return
 
-        # Gate 3 — SUITE: full regression suite rc 0.
-        rc, tail = self._pytest(wt, ("tests",))
+        # Gate 3 — SUITE: the profile's regression suite rc 0.
+        rc, tail = self._pytest(wt, self.target_tests)
         result.gates.append(GateResult(
             gate="suite", passed=rc == 0, rc=rc, output_tail=tail[-2000:],
             detail="regression suite clean" if rc == 0 else "regression(s) introduced",
@@ -214,7 +223,22 @@ class WorktreeVerifier:
             "HOME": tmp_home,
             "PYTHONDONTWRITEBYTECODE": "1",
             "TMPDIR": tmp_home,
+            # the WORKTREE must shadow any editable install: an editable
+            # .pth points at the real repo's src/, so GREEN would test the
+            # unpatched repo. PYTHONPATH entries precede site-packages.
+            "PYTHONPATH": os.pathsep.join(
+                [str(wt / "src"), str(wt)]
+                + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH")
+                   else [])
+            ),
         }
+        if self.pass_display:
+            # GUI projects (Tk/Qt conftests) need an X server; still
+            # deny-by-default — only these two, never the whole env
+            for var in ("DISPLAY", "XAUTHORITY"):
+                val = os.environ.get(var)
+                if val:
+                    env[var] = val
         try:
             proc = subprocess.run(
                 cmd, cwd=str(wt), env=env, capture_output=True,

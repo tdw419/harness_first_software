@@ -22,7 +22,10 @@ Skill laws honored here:
 """
 from __future__ import annotations
 
+import os
 import queue
+import shlex
+import subprocess
 import threading
 import time
 import tkinter as tk
@@ -36,6 +39,7 @@ from ..pipeline.verifier import WorktreeVerifier
 from . import controller
 from .controller import DiagnosisOutcome
 from .settings import PRESETS, LLMSettings, SettingsStore
+from .projects import ProjectProfile, ProjectsStore
 from ..pipeline.discovery import scan_installed
 
 POLL_MS = 100
@@ -50,7 +54,8 @@ class HarnessGui:
     """
 
     def __init__(self, master: tk.Tk | tk.Toplevel | None = None,
-                 complete_fn=None, settings_path=None) -> None:
+                 complete_fn=None, settings_path=None,
+                 projects_path=None) -> None:
         self._owns_root = master is None
         root = master if master is not None else tk.Tk()
         self.root: tk.Tk | tk.Toplevel = root
@@ -73,11 +78,17 @@ class HarnessGui:
         self.notebook.pack(fill="both", expand=True)
         self.tab_diagnose = ttk.Frame(self.notebook)
         self.tab_connection = ttk.Frame(self.notebook)
+        self.tab_projects = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_diagnose, text="Diagnose")
         self.notebook.add(self.tab_connection, text="Connection")
+        self.notebook.add(self.tab_projects, text="Projects")
+
+        self.projects_store = ProjectsStore(projects_path)
+        self._active_profile: ProjectProfile | None = None
 
         self._build_diagnose_tab()
         self._build_connection_tab()
+        self._build_projects_tab()
         self._load_settings_into_widgets()
         self._set_llm_banner()
         self._schedule_poll()
@@ -384,6 +395,177 @@ class HarnessGui:
         self.llm_banner.config(
             text=f"LLM: {cfg.model} @ {cfg.url} — {key_desc}")
 
+    # -- tab 3: projects ---------------------------------------------------------
+
+    def _build_projects_tab(self) -> None:
+        f = ttk.Frame(self.tab_projects)
+        f.pack(fill="both", expand=True, padx=12, pady=12)
+
+        top = ttk.Frame(f)
+        top.pack(fill="x")
+        ttk.Label(top, text="saved projects:").pack(side="left")
+        self.projects_list = tk.Listbox(top, height=5, exportselection=False)
+        self.projects_list.pack(side="left", fill="x", expand=True, padx=6)
+        self.projects_list.bind("<<ListboxSelect>>",
+                                self._on_profile_selected)
+
+        form = ttk.LabelFrame(f, text="profile")
+        form.pack(fill="x", pady=6)
+        self.pf_name_var = tk.StringVar()
+        self.pf_repo_var = tk.StringVar()
+        self.pf_suspects_var = tk.StringVar()
+        self.pf_test_args_var = tk.StringVar(value="tests")
+        self.pf_python_var = tk.StringVar()
+        self.pf_launch_var = tk.StringVar()
+        self.pf_timeout_var = tk.StringVar(value="120")
+        self.pf_display_var = tk.BooleanVar(value=False)
+        rows = [
+            ("name:", self.pf_name_var),
+            ("repo path:", self.pf_repo_var),
+            ("suspects (repo-relative, comma-separated):", self.pf_suspects_var),
+            ("suite targets (comma-separated):", self.pf_test_args_var),
+            ("python ('' = <repo>/.venv/bin/python):", self.pf_python_var),
+            ("launch command:", self.pf_launch_var),
+            ("per-gate timeout (seconds):", self.pf_timeout_var),
+        ]
+        for i, (label, var) in enumerate(rows):
+            ttk.Label(form, text=label).grid(row=i, column=0, sticky="w",
+                                             pady=2)
+            ttk.Entry(form, textvariable=var, width=60).grid(
+                row=i, column=1, sticky="ew", padx=6)
+        ttk.Checkbutton(
+            form, text="pass DISPLAY into gated tests (GUI projects)",
+            variable=self.pf_display_var).grid(row=len(rows), columnspan=2,
+                                               sticky="w", pady=2)
+        form.columnconfigure(1, weight=1)
+
+        btns = ttk.Frame(f)
+        btns.pack(fill="x", pady=6)
+        ttk.Button(btns, text="Save profile",
+                   command=self._on_profile_save).pack(side="left")
+        ttk.Button(btns, text="Delete selected",
+                   command=self._on_profile_delete).pack(side="left", padx=6)
+        ttk.Button(btns, text="Use for Diagnose",
+                   command=self._on_profile_use).pack(side="left")
+        ttk.Button(btns, text="Launch app",
+                   command=self._on_profile_launch).pack(side="left", padx=6)
+
+        ttk.Label(f, foreground="#555", justify="left", text=(
+            "Profiles live in ~/.config/harness_first/projects.json (0600) —\n"
+            "never in this public repo. 'Use for Diagnose' fills the\n"
+            "Diagnose tab; suspect paths must be repo-relative (e.g.\n"
+            "src/<pkg>/module.py). Suite targets become Gate 3 (SUITE).\n"
+            "The gates auto-use <repo>/.venv/bin/python and always shadow\n"
+            "the worktree over editable installs via PYTHONPATH."
+        )).pack(fill="x", pady=(8, 0))
+
+        self._refresh_profiles()
+
+    def _refresh_profiles(self) -> None:
+        self._profiles = self.projects_store.load()
+        self.projects_list.delete(0, "end")
+        for p in self._profiles:
+            self.projects_list.insert("end", f"{p.name}  —  {p.repo}")
+        if self._active_profile is not None:
+            names = [p.name for p in self._profiles]
+            if self._active_profile.name not in names:
+                self._active_profile = None
+
+    def _on_profile_selected(self, _event=None) -> None:
+        sel = self.projects_list.curselection()
+        if not sel:
+            return
+        p = self._profiles[sel[0]]
+        self.pf_name_var.set(p.name)
+        self.pf_repo_var.set(p.repo)
+        self.pf_suspects_var.set(", ".join(p.suspects))
+        self.pf_test_args_var.set(", ".join(p.test_args))
+        self.pf_python_var.set(p.python)
+        self.pf_launch_var.set(p.launch_cmd)
+        self.pf_display_var.set(p.pass_display)
+        self.pf_timeout_var.set(str(int(p.timeout_s)))
+
+    def _profile_from_form(self) -> ProjectProfile | None:
+        name = self.pf_name_var.get().strip()
+        repo = self.pf_repo_var.get().strip()
+        if not name or not repo:
+            self._set_status("profile needs at least a name and repo path")
+            return None
+        split = lambda v: [x.strip() for x in v.split(",") if x.strip()]
+        try:
+            timeout_s = float(self.pf_timeout_var.get() or 120)
+        except ValueError:
+            timeout_s = 120.0
+        return ProjectProfile(
+            name=name, repo=repo,
+            suspects=split(self.pf_suspects_var.get()),
+            test_args=split(self.pf_test_args_var.get()) or ["tests"],
+            python=self.pf_python_var.get().strip(),
+            pass_display=bool(self.pf_display_var.get()),
+            launch_cmd=self.pf_launch_var.get().strip(),
+            timeout_s=timeout_s,
+        )
+
+    def _on_profile_save(self) -> None:
+        profile = self._profile_from_form()
+        if profile is None:
+            return
+        profiles = [p for p in self.projects_store.load()
+                    if p.name != profile.name]
+        profiles.append(profile)
+        try:
+            self.projects_store.save(profiles)
+        except OSError as exc:
+            self._set_status(f"ERROR saving profile: {exc}")
+            return
+        self._refresh_profiles()
+        self._set_status(f"saved profile '{profile.name}'")
+
+    def _on_profile_delete(self) -> None:
+        sel = self.projects_list.curselection()
+        if not sel:
+            self._set_status("select a project first")
+            return
+        victim = self._profiles[sel[0]]
+        profiles = [p for p in self.projects_store.load()
+                    if p.name != victim.name]
+        self.projects_store.save(profiles)
+        self._refresh_profiles()
+        self._set_status(f"deleted profile '{victim.name}'")
+
+    def _on_profile_use(self) -> None:
+        sel = self.projects_list.curselection()
+        if sel:
+            profile = self._profiles[sel[0]]
+        else:
+            profile = self._profile_from_form()
+        if profile is None:
+            return
+        self._active_profile = profile
+        self.repo_var.set(str(profile.expanded_repo()))
+        self.modules_var.set(", ".join(profile.suspects))
+        self.notebook.select(self.tab_diagnose)
+        extra = ", pass_display" if profile.pass_display else ""
+        self._set_status(f"profile '{profile.name}' active"
+                         f" (suite: {', '.join(profile.test_args)}{extra})")
+
+    def _on_profile_launch(self) -> None:
+        sel = self.projects_list.curselection()
+        profile = (self._profiles[sel[0]] if sel
+                   else self._active_profile)
+        if profile is None or not profile.launch_cmd.strip():
+            self._set_status("select a project with a launch command first")
+            return
+        try:
+            cmd = shlex.split(os.path.expanduser(profile.launch_cmd))
+            subprocess.Popen(
+                cmd, cwd=str(profile.expanded_repo()),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+            self._set_status(f"launched: {profile.launch_cmd}")
+        except (OSError, ValueError) as exc:
+            self._set_status(f"ERROR launching: {exc}")
+
     # -- shared actions ----------------------------------------------------------
 
     def _browse(self) -> None:
@@ -417,6 +599,14 @@ class HarnessGui:
         self._worker = threading.Thread(target=runner, daemon=True)
         self._worker.start()
 
+    def _profile_knobs(self) -> dict:
+        p = self._active_profile
+        if p is None:
+            return {}
+        return {"test_args": list(p.test_args) or None,
+                "python": p.python, "pass_display": p.pass_display,
+                "timeout_s": p.timeout_s}
+
     def _on_diagnose(self) -> None:
         try:
             repo = self._repo()
@@ -430,6 +620,7 @@ class HarnessGui:
         suspects = [m.strip() for m in self.modules_var.get().split(",") if m.strip()]
         cfg = self._current_config()
         key = self._session_key()
+        knobs = self._profile_knobs()
 
         def job():
             outcome = controller.diagnose_with_retry(
@@ -439,6 +630,7 @@ class HarnessGui:
                 progress=lambda m: self._events.put(("status", m)),
                 cancel=self._cancel,
                 max_attempts=3,
+                **knobs,
             )
             self._events.put(("done", outcome))
 
@@ -454,12 +646,14 @@ class HarnessGui:
         if not text:
             self._set_status("paste a proposal first")
             return
+        knobs = self._profile_knobs()
 
         def job():
             outcome = controller.diagnose_from_proposal(
                 repo, text,
                 progress=lambda m: self._events.put(("status", m)),
                 cancel=self._cancel,
+                **knobs,
             )
             self._events.put(("done", outcome))
 

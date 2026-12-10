@@ -67,6 +67,7 @@ class DiagnosisOutcome:
     generator: str = ""
     corpus_ref: str | None = None
     attempts: int = 1
+    verifier_kwargs: dict = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -112,6 +113,9 @@ def diagnose_from_symptom(
     cancel: threading.Event | None = None,
     timeout_s: float = 120.0,
     feedback: str = "",
+    test_args: Sequence[str] | None = None,
+    python: str = "",
+    pass_display: bool = False,
 ) -> DiagnosisOutcome:
     """Full LLM path: receipt -> prompt -> completion -> judge.
 
@@ -133,6 +137,10 @@ def diagnose_from_symptom(
         progress("building redacted bug receipt")
         receipt = make_receipt(symptom[:DESCRIPTION_CAP], {}, [])
         modules = _read_modules(outcome.repo, suspect_modules)
+        missing = [m for m in suspect_modules if m not in modules]
+        if missing:
+            progress("WARNING suspect paths not found in repo: "
+                     + ", ".join(missing))
         progress(f"prompting {generator}")
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
         if is_cli:
@@ -152,6 +160,11 @@ def diagnose_from_symptom(
         outcome.receipt_json = receipt.to_json()
         outcome.prompt = prompt
         outcome.generator = generator
+        outcome.verifier_kwargs = {
+            "python": python or None,
+            "target_tests": tuple(test_args) if test_args else ("tests",),
+            "pass_display": bool(pass_display),
+        }
         if cancel.is_set():
             outcome.cancelled = True
             return outcome
@@ -190,6 +203,9 @@ def diagnose_with_retry(
     cancel: threading.Event | None = None,
     timeout_s: float = 120.0,
     max_attempts: int = 3,
+    test_args: Sequence[str] | None = None,
+    python: str = "",
+    pass_display: bool = False,
 ) -> DiagnosisOutcome:
     """Model-agnostic execution-feedback loop (the Databricks finding,
     +8-23% solve rate by attempt 5): each rejected attempt's gate proof
@@ -209,7 +225,8 @@ def diagnose_with_retry(
             repo_path, symptom, suspect_modules=suspect_modules,
             llm_config=llm_config, llm_key=llm_key, complete_fn=complete_fn,
             progress=progress, cancel=cancel, timeout_s=timeout_s,
-            feedback=feedback)
+            feedback=feedback, test_args=test_args, python=python,
+            pass_display=pass_display)
         outcome.attempts = attempt
         if outcome.ok or outcome.cancelled:
             return outcome
@@ -227,6 +244,9 @@ def diagnose_from_proposal(
     progress: ProgressFn | None = None,
     cancel: threading.Event | None = None,
     timeout_s: float = 120.0,
+    test_args: Sequence[str] | None = None,
+    python: str = "",
+    pass_display: bool = False,
 ) -> DiagnosisOutcome:
     """Model-agnostic path: judge a pasted proposal directly."""
     progress = progress or (lambda _msg: None)
@@ -235,6 +255,11 @@ def diagnose_from_proposal(
     if cancel.is_set():
         outcome.cancelled = True
         return outcome
+    outcome.verifier_kwargs = {
+        "python": python or None,
+        "target_tests": tuple(test_args) if test_args else ("tests",),
+        "pass_display": bool(pass_display),
+    }
     return _judge(outcome, proposal_text, progress, timeout_s)
 
 
@@ -248,7 +273,8 @@ def _judge(
         progress("parsing two-block proposal")
         parse_solution(proposal_text)  # fail fast before the worktree
         progress("verifying in isolated worktree (RED / GREEN / SUITE)")
-        verifier = WorktreeVerifier(outcome.repo, timeout_s=timeout_s)
+        verifier = WorktreeVerifier(
+            outcome.repo, timeout_s=timeout_s, **outcome.verifier_kwargs)
         pipeline = PatchPipeline(verifier)
         card = pipeline.diagnose(proposal_text)
         outcome.card = card
