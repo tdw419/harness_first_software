@@ -136,13 +136,13 @@
       "difficulty": "medium"
     },
     "r11": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Declarative UI Organ Gallery and Live Hot-Swap Editor in GUI",
       "ticket": ".factory/tickets/r11_gui_organ_gallery.md",
       "receipt": ".factory/receipts/r11_gui_organ_gallery.md",
-      "claimed_by": null,
+      "claimed_by": "hermes-glm",
       "opened": "2026-12-10T16:05:13.747302+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T16:31:22.099872+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
