@@ -23,3 +23,4 @@
 {"actor": "operator", "rung_registered": {"rung": "r14", "difficulty": "medium"}, "ts": "2026-12-10T17:18:39.055119+00:00"}
 {"actor": "factory-tick", "tick": {"rung": "r13", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "9739387dc0dd", "head_after": "415a92ccbde2", "receipt": ".factory/receipts/r13_acp_conformance_probe.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T17:38:17.559246+00:00"}
 {"actor": "factory-tick", "tick": {"rung": "r14", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "9c0eb0f90ae3", "head_after": "b02a02ee85fc", "receipt": ".factory/receipts/r14_pluggable_runner_tick_lock.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T18:16:30.852194+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r15", "difficulty": "medium"}, "ts": "2026-12-10T23:18:22.937866+00:00"}

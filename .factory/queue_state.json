@@ -207,10 +207,31 @@
         "README.md"
       ],
       "difficulty": "medium"
+    },
+    "r15": {
+      "status": "OPEN",
+      "title": "Factory Tab Organ (.factory/ Inspector, Human Promotion Authority, Optional Tick Runner)",
+      "ticket": ".factory/tickets/r15_factory_tab_organ.md",
+      "receipt": ".factory/receipts/r15_factory_tab_organ.md",
+      "claimed_by": null,
+      "opened": "2026-12-10T23:18:22.935728+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/gui/factory_tab.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_factory_tab.py",
+        "tests/test_gui_app.py",
+        "tests/test_tab_mount.py",
+        "tests/test_declarative_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
     }
   },
   "infra_notes": [
-    "r14: pluggable runner (pytest/cargo/custom) + tick.lock Apply guard LANDED at 9327cde (415 passed; live Rust workspace end-to-end still unproven \u2014 see receipt)"
+    "r14: pluggable runner (pytest/cargo/custom) + tick.lock Apply guard LANDED at 9327cde (415 passed; live Rust workspace end-to-end still unproven — see receipt)"
   ],
   "rules": [
     "one ticket at a time; claim by setting claimed_by + updating queue_state.json in the same commit as the work",
@@ -218,8 +239,8 @@
     "receipt per ticket; the receipt states what PASS does NOT prove; every command fence outside the repository root begins with an explicit `cd <path>`",
     "dependency pins frozen unless a ticket explicitly upgrades them with a receipt",
     "PRE-EXISTING FAILURES: isolate and enumerate them in a dedicated, named baseline before evaluating new gates; exclude each by name so every gate measures only this rung's changes",
-    "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) \u2014 a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
-    "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed \u2014 additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
+    "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) — a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
+    "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed — additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
     "COMMIT PER SUB-STEP: commit each finished sub-step as it completes (work + queue/log updates together) so any cap or stall loses at most the current sub-step; keep the tree clean between logical units",
     "GATE TIMEOUTS: every gate command runs under an explicit timeout below the scheduler's kill threshold; a suite that genuinely needs longer runs backgrounded with a polled log file",
     "COMMIT SCOPE: enumerate exact paths per commit; stage strictly by explicit filename; out-of-scope dirty files only in a separate commit naming provenance",
