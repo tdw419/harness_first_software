@@ -63,15 +63,15 @@
       "difficulty": "medium"
     },
     "r7": {
-      "status": "IN_PROGRESS",
-      "title": "stage_ticket Escalation and Max-3 Retry Lock",
+      "status": "LANDED",
+      "title": "stage_ticket() Escalation & Max-3 Bounded Retry Lock",
       "ticket": ".factory/tickets/r7_stage_ticket_retry_lock.md",
       "receipt": ".factory/receipts/r7_stage_ticket_retry_lock.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T12:36:33.704068+00:00",
       "claimed_at": "2026-12-10T14:05:00+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T13:40:50.955108+00:00",
+      "commit": "809baf2",
       "files": [
         "src/harness_first/pipeline/escalation.py",
         "src/harness_first/gui/controller.py",
