@@ -395,6 +395,20 @@ full `proof_summary` — `chmod 0600`, append-only, and an `applied`
 event is stamped when you click Apply. Capture failures never break
 judging. Disable with `HFS_CORPUS=0`, redirect with `HFS_CORPUS_PATH`.
 
+## Feedback layer: local rule memory (FTS5)
+
+Gate rejections and human discards are also written to a queryable
+SQLite FTS5 store at `~/.config/harness_first/memory.db` — the
+searchable half of `rejected.jsonl`. Before each Diagnose, the top-3
+lessons matching the symptom and suspect modules are injected into the
+prompt inside an untrusted-content fence (capped at 4000 chars,
+advisory only — the gates still judge). Every entry is redacted through
+the same scrubber as receipts and the database is `chmod 0600`.
+Redirect with `HFS_MEMORY_PATH`, disable entirely with `HFS_MEMORY=0`
+(best-effort by contract: memory errors never break judging).
+`controller.record_discard(...)` records a human Discard reason as a
+rule so the same mistake is warned about before the next generator run.
+
 ## Retry loop: execution feedback inside the harness
 
 Rejections are not dead ends. `controller.diagnose_with_retry` (used by

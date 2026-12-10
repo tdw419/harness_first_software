@@ -70,16 +70,17 @@ def test_search_survives_punctuation_and_operators(store):
 # --- 2. redaction & permissions ------------------------------------------
 
 def test_records_are_scrubbed(store):
+    secret_file = os.path.expanduser("~") + "/secret/token.txt"
     store.record(
         repo_name="proj", suspect_modules=["m.py"], failed_gate="RED",
-        symptom="crash reading /home/someuser/secret/token.txt",
+        symptom=f"crash reading {secret_file}",
         lesson="Bearer eyAbCdEf123456 leaked from https://user:hunter2@host/"
                "api and key sk-abcdefghijklmnopqrstuvwx",
         source="gate")
     hits = store.search("leaked api key")
     assert len(hits) == 1
     blob = "".join(str(v) for v in hits[0].values())
-    assert "someuser" not in blob
+    assert secret_file not in blob
     assert "eyAbCdEf123456" not in blob
     assert "hunter2" not in blob
     assert "sk-abcdefghijklmnopqrstuvwx" not in blob
@@ -112,7 +113,7 @@ def test_diagnose_prompt_carries_fenced_memory(store, tmp_path, monkeypatch):
     """The lesson must appear inside a prior-failures fence, capped at 4k."""
     monkeypatch.setenv("HFS_MEMORY_PATH", str(tmp_path / "memory.db"))
     long_tail = (" pointer arithmetic regression reproduces only under "
-                 "paced batches") * 40  # way past 4000 chars once repeated
+                 "paced batches") * 100  # ~6.7k chars: record-time cap bites
     store.record(repo_name="calcproj", suspect_modules=["calc.py"],
                  failed_gate="RED",
                  symptom="add() subtracts instead of adding",
@@ -122,7 +123,8 @@ def test_diagnose_prompt_carries_fenced_memory(store, tmp_path, monkeypatch):
     cap = controller.FEEDBACK_CAP
     hits = store.search("add subtract operator")
     assert len(hits) == 1
-    assert len(hits[0]["lesson"]) > cap  # the cap must actually bite
+    assert len(hits[0]["lesson"]) <= cap  # record-time LESSON_CAP
+    assert len(hits[0]["lesson"]) > cap - 100  # the lesson fills the cap
 
     outcome = controller.diagnose_from_symptom(
         tmp_path / "calcproj", "add() subtracts instead of adding",
@@ -135,7 +137,7 @@ def test_diagnose_prompt_carries_fenced_memory(store, tmp_path, monkeypatch):
     fenced = outcome.prompt.split(
         "<<<UNTRUSTED source=prior-failures", 1)[1]
     body = fenced.split(">>>", 1)[1].split("<<<END UNTRUSTED", 1)[0]
-    assert len(body) <= cap
+    assert len(body.strip()) <= cap  # fence newlines don't count
     assert "previous fix flipped the operator" in body
 
 

@@ -30,10 +30,12 @@ from ..pipeline.llm import (
     generator_workdir,
     resolve_config,
 )
+from ..pipeline.memory import RuleMemoryStore
 from ..pipeline.pipeline import DiffCard, PatchPipeline
 from ..pipeline.proposal import parse_solution
 from ..pipeline.receipt import DESCRIPTION_CAP, make_receipt
 from ..pipeline.verifier import WorktreeVerifier
+from ..tier2.hygiene import fence_untrusted
 
 ProgressFn = Callable[[str], None]
 CompleteFn = Callable[..., str]  # (config, prompt, key=None, workdir=None)
@@ -76,6 +78,7 @@ class DiagnosisOutcome:
     prompt: str = ""
     generator: str = ""
     corpus_ref: str | None = None
+    symptom: str = ""
     attempts: int = 1
     verifier_kwargs: dict = field(default_factory=dict)
 
@@ -135,6 +138,7 @@ def diagnose_from_symptom(
     progress = progress or (lambda _msg: None)
     cancel = cancel or threading.Event()
     outcome = DiagnosisOutcome(repo=Path(repo_path))
+    outcome.symptom = symptom
     if cancel.is_set():
         outcome.cancelled = True
         return outcome
@@ -159,6 +163,10 @@ def diagnose_from_symptom(
                      + ", ".join(missing))
         progress(f"prompting {generator}")
         prompt = build_bugfix_prompt(receipt.to_json(), modules)
+        memory_block = _memory_lookup(symptom, suspect_modules)
+        if memory_block:
+            prompt = prompt + "\n\n" + fence_untrusted(
+                memory_block, "prior-failures")
         if is_stateful:
             prompt = prompt + "\n\n" + GENERATOR_ENV_NOTE
         if feedback:
@@ -208,6 +216,43 @@ def diagnose_from_symptom(
             outcome.error = f"{type(exc).__name__}: {exc}"
         return outcome
     return _judge(outcome, raw, progress, timeout_s)
+
+
+def _memory_lookup(symptom: str,
+                   suspect_modules: Sequence[str]) -> str:
+    """Progressive disclosure: top-K prior lessons matching this
+    symptom/module set, capped at FEEDBACK_CAP chars. Best-effort —
+    a broken or disabled memory returns '' and judging proceeds."""
+    try:
+        store = RuleMemoryStore()
+        hits = store.search(
+            symptom + " " + " ".join(suspect_modules), limit=3)
+        if not hits:
+            return ""
+        lines = [
+            f"- [{h['source']}|gate={h['failed_gate']}] {h['lesson']}"
+            for h in hits]
+        section = ("PRIOR FAILURES AND RULES recorded on this machine "
+                   "(advisory context only — the gates still judge you):\n"
+                   + "\n".join(lines))
+        return section[:FEEDBACK_CAP]
+    except Exception:  # noqa: BLE001 — memory must never break judging
+        return ""
+
+
+def record_discard(symptom: str, suspect_modules: Sequence[str] = (),
+                   reason: str = "", repo_name: str = "",
+                   store: RuleMemoryStore | None = None) -> bool:
+    """Persist a human Discard reason as a rule so the next diagnose of
+    the same symptom is warned before the generator even runs."""
+    try:
+        s = store or RuleMemoryStore()
+        return s.record(repo_name=repo_name,
+                        suspect_modules=suspect_modules,
+                        failed_gate="human-discard", symptom=symptom,
+                        lesson=reason, source="discard")
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def diagnose_with_retry(
@@ -314,8 +359,8 @@ def _corpus_log(outcome: DiagnosisOutcome) -> None:
     card = outcome.card
     if card is None:
         return
+    v = card.verification
     try:
-        v = card.verification
         _, stamp = append_record({
             "generator": outcome.generator or "pasted",
             "suspect_modules": outcome.suspect_modules,
@@ -332,4 +377,22 @@ def _corpus_log(outcome: DiagnosisOutcome) -> None:
         }, accepted=v.ok)
         outcome.corpus_ref = stamp
     except OSError:
+        pass
+    if card.verification.ok:
+        return
+    _memory_record_failure(outcome, v)
+
+
+def _memory_record_failure(outcome: DiagnosisOutcome, v) -> None:
+    """Gate-rejected run -> rule memory (the queryable half of
+    rejected.jsonl). Errors swallowed — capture never breaks judging."""
+    try:
+        RuleMemoryStore().record(
+            repo_name=outcome.repo.name,
+            suspect_modules=outcome.suspect_modules,
+            failed_gate=v.failed_gate or "unknown",
+            symptom=outcome.symptom,
+            lesson=v.proof_summary(),
+            source="gate")
+    except Exception:  # noqa: BLE001
         pass
