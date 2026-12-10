@@ -333,6 +333,31 @@ dependency trees included) verify exactly as they run. Live-verified
 end to end against a real private repo: RED/GREEN/SUITE all PASS with
 the real repo untouched.
 
+**Verifier runners** (r14) — each profile picks how the gates execute:
+
+- `pytest` (default): unchanged — strict `rc == 1` RED, `rc == 0`
+  GREEN/SUITE, Python-AST reward-hacking scan on every repro block.
+- `cargo`: gates run `cargo test` (or a custom `verify_cmd` argv) in
+  the worktree; RED accepts any non-zero, non-timeout rc (cargo's own
+  failure vocabulary), `rc == 0` on HEAD stays a vacuous repro. Set a
+  shared `cargo_target_dir` per profile: it is forwarded as
+  `CARGO_TARGET_DIR` and added to Landlock's rw allowlist so the three
+  gates share one build cache instead of recompiling the world.
+- `custom`: gates run `shlex.split(verify_cmd)` — never a shell,
+  still Landlock-wrapped with the same env allowlist. Perfect for
+  `make check`, `just test`, or any project-specific harness.
+
+Non-pytest runners skip the Python `ast.parse` scan (a Rust/shell
+repro block is not Python), but the gates themselves still judge —
+nothing lands without a RED failure on HEAD and a GREEN fix.
+
+**Tick coordination** (r14): before Apply lands anything,
+`PatchPipeline.apply()` probes `<repo>/.factory/tick.lock` with a
+non-blocking `flock`. If a software_factory tick holds it, Apply
+refuses (`tick.lock` named in the error) and the repo stays
+byte-identical; once the tick releases, the same card applies cleanly.
+No more racing `git add -A` / `git commit` against a live factory run.
+
 ### Knowledge (RAG) tab
 
 A fourth tab binds a local RAG knowledge base through

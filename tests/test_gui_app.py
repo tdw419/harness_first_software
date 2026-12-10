@@ -436,7 +436,8 @@ def test_projects_tab_save_use_and_knobs(tk_root, tmp_path):
         assert app.notebook.select() == str(app.tab_diagnose)
         assert app._profile_knobs() == {
             "test_args": ["tests"], "python": "", "pass_display": True,
-            "timeout_s": 120.0}
+            "timeout_s": 120.0,
+            "runner": "pytest", "verify_cmd": "", "cargo_target_dir": ""}
 
         app.projects_list.selection_set(0)
         app._on_profile_delete()
