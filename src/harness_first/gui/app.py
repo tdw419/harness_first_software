@@ -72,6 +72,7 @@ class HarnessGui:
         self._card = None          # live, verified DiffCard — the only landable thing
         self._closed = False
         self._after_jobs: set[str] = set()
+        self._mounted_tabs: dict[str, dict] = {}   # tab organ registry
         self._corpus_ref: str | None = None
         self._attached_art: str = ""     # fenced RAG prior art riding along
         self._rag_results: list[dict] = []
@@ -84,11 +85,10 @@ class HarnessGui:
         self.tab_diagnose = ttk.Frame(self.notebook)
         self.tab_connection = ttk.Frame(self.notebook)
         self.tab_projects = ttk.Frame(self.notebook)
-        self.tab_rag = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_diagnose, text="Diagnose")
         self.notebook.add(self.tab_connection, text="Connection")
         self.notebook.add(self.tab_projects, text="Projects")
-        self.notebook.add(self.tab_rag, text="Knowledge (RAG)")
+        self.tab_rag = self.mount_tab("rag", "Knowledge (RAG)")
 
         self.projects_store = ProjectsStore(projects_path)
         self._active_profile: ProjectProfile | None = None
@@ -1045,6 +1045,48 @@ class HarnessGui:
         self._set_status("card discarded — nothing was ever landed")
 
     # -- event loop drain ----------------------------------------------------------
+
+    # -- tab organ mount API (r3) ------------------------------------------------
+    #
+    # Tabs are mountable organs: created, tracked, and removable at
+    # runtime with full after()-id teardown. Tk law: nothing is left
+    # ticking on a dead tab.
+
+    def mount_tab(self, key: str, title: str) -> ttk.Frame:
+        """Create and register a new notebook tab. Returns its frame —
+        build the organ's widgets into it."""
+        if key in self._mounted_tabs:
+            raise ValueError(f"tab '{key}' is already mounted")
+        frame = ttk.Frame(self.notebook)
+        self.notebook.add(frame, text=title)
+        self._mounted_tabs[key] = {"frame": frame, "title": title,
+                                   "afters": set()}
+        return frame
+
+    def unmount_tab(self, key: str) -> None:
+        """Remove a mounted tab: cancel every tracked after() job, drop
+        the tab from the notebook, destroy its widgets. Unknown keys are
+        a no-op (idempotent)."""
+        info = self._mounted_tabs.pop(key, None)
+        if info is None:
+            return
+        for job in list(info["afters"]):
+            try:
+                self.root.after_cancel(job)
+            except Exception:
+                pass
+        self.notebook.forget(info["frame"])
+        info["frame"].destroy()
+
+    def mounted_after(self, key: str, ms: int, func) -> str:
+        """after() scoped to a mounted tab — the job id is tracked on
+        the tab's organ record and cancelled automatically when the tab
+        unmounts."""
+        job = self.root.after(ms, func)
+        info = self._mounted_tabs.get(key)
+        if info is not None:
+            info["afters"].add(job)
+        return job
 
     def _schedule_poll(self) -> None:
         job = self.root.after(POLL_MS, self._poll)

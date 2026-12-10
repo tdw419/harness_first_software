@@ -140,3 +140,62 @@ new file mode 100644
     )
     with pytest.raises(PipelineError, match="escapes plugins dir"):
         pipeline.apply(card)
+
+
+def test_plugin_sr_new_file_lands(repo, verifier):
+    plugins = repo / "plugins"
+    plugins.mkdir()
+    pipeline = PatchPipeline(verifier, plugins_dir=plugins)
+    card = _manual_card(pipeline, '''```test
+def test_repro():
+    assert True
+```
+```patch
+FILE: plugins/sr_new.py
+x = 1
+VERSION = "sr"
+```''')
+    assert card.scope is Scope.PLUGIN
+    result = pipeline.apply(card)
+    assert result.scope is Scope.PLUGIN and not result.committed
+    assert "VERSION" in (plugins / "sr_new.py").read_text()
+
+
+def test_plugin_sr_edit_of_existing_file_lands(repo, verifier):
+    plugins = repo / "plugins"
+    plugins.mkdir()
+    (plugins / "live.py").write_text("MODE = \"old\"\n")
+    pipeline = PatchPipeline(verifier, plugins_dir=plugins)
+    from test_patch_sr import _sr
+    card = _manual_card(pipeline, '''```test
+def test_repro():
+    assert True
+```
+```patch
+''' + _sr("plugins/live.py", 'MODE = "old"', 'MODE = "new"') + "```")
+    result = pipeline.apply(card)
+    assert result.scope is Scope.PLUGIN
+    assert (plugins / "live.py").read_text() == 'MODE = "new"\n'
+
+
+def test_plugin_sr_path_escape_refused_even_outside_plugins(repo, verifier):
+    plugins = repo / "plugins"
+    plugins.mkdir()
+    (repo / "calc.py").write_text("def add(a, b):\n    return a - b\n")
+    pipeline = PatchPipeline(verifier, plugins_dir=plugins)
+    from test_patch_sr import _sr
+    # an SR edit targeting a CORE file — classification would say PLUGIN
+    # only via smuggled files_changed; the escape check must refuse it
+    card = DiffCard(
+        proposal=parse_solution('''```test
+def test_repro():
+    assert True
+```
+```patch
+''' + _sr("calc.py", "return a - b", "return a + b") + "```"),
+        verification=VerificationResult(ok=True, net_isolation="plain"),
+        scope=Scope.PLUGIN, files_changed=["calc.py"],
+    )
+    with pytest.raises(PipelineError, match="escapes plugins dir"):
+        pipeline.apply(card)
+    assert "return a - b" in (repo / "calc.py").read_text()

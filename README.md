@@ -311,6 +311,18 @@ format before diff-header canonicalization (REPLACE bodies may contain
 `--- ` lines), and both verifier worktree and pipeline landing accept
 it. The generator prompt teaches both formats.
 
+### Tab Organ Mount API
+
+Tabs are mountable organs: `mount_tab(key, title)` creates and
+registers a notebook tab and returns its frame; `unmount_tab(key)`
+cancels every after() job scheduled through `mounted_after()`, drops
+the tab, and destroys its widgets (nothing is left ticking on a dead
+tab). The Knowledge (RAG) tab is itself a mounted organ, so future
+organs (extra knowledge bases, per-project consoles) can come and go
+at runtime. Plugin landing now routes through the shared patch
+applier, so SEARCH/REPLACE plugin cards — new files and edits alike —
+hot-load correctly after Scope.PLUGIN classification.
+
 ## Generator–Gate: any harness proposes, the gate decides
 
 The CLI generator support formalizes the split this whole repo is built

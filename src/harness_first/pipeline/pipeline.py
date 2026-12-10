@@ -173,22 +173,26 @@ class PatchPipeline:
     def _apply_plugin(self, card: DiffCard) -> ApplyResult:
         if self.plugins_dir is None:
             raise PipelineError("plugin scope but no plugins_dir configured")
-        # Diff paths are repo-root-relative; the plugin file must land
+        diff = card.proposal.patch_diff
+        # Diff paths are repo-root-relative; every target must land
         # under plugins_dir (which lives inside the repo).
-        written: list[str] = []
         plugins_root = self.plugins_dir.resolve()
         for path in card.files_changed:
             target = (self.repo / path).resolve()
             if plugins_root not in target.parents:
                 raise PipelineError(f"plugin path escapes plugins dir: {path}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            content = _extract_new_file_content(card.proposal.patch_diff, path)
-            if content is None:
-                raise PipelineError(
-                    f"plugin landing needs a new-file diff for {path}"
-                )
-            target.write_text(content, encoding="utf-8")
-            written.append(str(target))
+        # one applier for both formats: unified diffs create/edit via
+        # the git ladder, SEARCH/REPLACE sections via the SR applier
+        # (which itself refuses anything escaping the worktree) — this
+        # also covers SR new-file rewrites and SR edits of existing
+        # plugins, which _extract_new_file_content could never express
+        ok, detail = apply_patch(self.repo, diff, check=True)
+        if not ok:
+            raise PipelineError(f"plugin apply check failed: {detail}")
+        ok, detail = apply_patch(self.repo, diff)
+        if not ok:
+            raise PipelineError(f"plugin apply failed: {detail}")
+        written = [str((self.repo / p).resolve()) for p in card.files_changed]
         if self.log is not None:
             self.log.emit("pipeline.applied", scope="plugin", files=len(written))
         return ApplyResult(
@@ -223,21 +227,3 @@ class PatchPipeline:
                 return sorted(set(re.findall(r"^FILE:[ \t]*(.+)$", diff, re.M)))
         return sorted(set(re.findall(r"^\+\+\+ b/(.+)$", diff, re.M)))
 
-
-def _extract_new_file_content(diff: str, path: str) -> str | None:
-    """Pull the full new-file content for `path` from a new-file diff."""
-    blocks = re.split(r"^diff --git ", diff, flags=re.M)[1:]
-    for block in blocks:
-        m = re.match(r"a/(.+) b/(.+)", block)
-        if not m or m.group(2) != path or "new file mode" not in block:
-            continue
-        lines = block.splitlines()
-        try:
-            start = next(i for i, l in enumerate(lines) if l.startswith("+")) + 1
-        except StopIteration:
-            continue
-        content = "\n".join(
-            l[1:] for l in lines[start:] if l.startswith("+") and not l.startswith("+++")
-        )
-        return content + "\n"
-    return None
