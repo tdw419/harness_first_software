@@ -8,3 +8,4 @@
 {"actor": "operator", "rung_registered": {"rung": "r7", "difficulty": "medium"}, "ts": "2026-12-10T12:36:33.705297+00:00"}
 {"actor": "operator", "rung_registered": {"rung": "r8", "difficulty": "medium"}, "ts": "2026-12-10T12:36:33.745098+00:00"}
 {"actor": "operator", "rung_registered": {"rung": "r9", "difficulty": "mechanical"}, "ts": "2026-12-10T12:36:33.785286+00:00"}
+{"actor": "factory-tick", "tick": {"rung": "r5", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "77530c40da63", "head_after": "86d396fb5efb", "receipt": ".factory/receipts/r5_acp_stdio_transport.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T12:57:02.020289+00:00"}
