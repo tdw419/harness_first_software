@@ -23,7 +23,7 @@
       "difficulty": "mechanical"
     },
     "r5": {
-      "status": "DRAFT",
+      "status": "OPEN",
       "title": "ACP stdio JSON-RPC 2.0 Generator Transport",
       "ticket": ".factory/tickets/r5_acp_stdio_transport.md",
       "receipt": ".factory/receipts/r5_acp_stdio_transport.md",
@@ -42,6 +42,80 @@
         "README.md"
       ],
       "difficulty": "medium"
+    },
+    "r6": {
+      "status": "OPEN",
+      "title": "SQLite FTS5 Failure and Rule Memory",
+      "ticket": ".factory/tickets/r6_rule_memory_fts5.md",
+      "receipt": ".factory/receipts/r6_rule_memory_fts5.md",
+      "claimed_by": null,
+      "opened": "2026-12-10T12:36:33.664434+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/pipeline/memory.py",
+        "src/harness_first/gui/controller.py",
+        "tests/conftest.py",
+        "tests/test_rule_memory.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r7": {
+      "status": "OPEN",
+      "title": "stage_ticket Escalation and Max-3 Retry Lock",
+      "ticket": ".factory/tickets/r7_stage_ticket_retry_lock.md",
+      "receipt": ".factory/receipts/r7_stage_ticket_retry_lock.md",
+      "claimed_by": null,
+      "opened": "2026-12-10T12:36:33.704068+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/pipeline/escalation.py",
+        "src/harness_first/gui/controller.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_stage_ticket.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r8": {
+      "status": "OPEN",
+      "title": "Zero-Restart Declarative UI Organ Prototype",
+      "ticket": ".factory/tickets/r8_declarative_ui_organ.md",
+      "receipt": ".factory/receipts/r8_declarative_ui_organ.md",
+      "claimed_by": null,
+      "opened": "2026-12-10T12:36:33.743500+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/gui/declarative.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_declarative_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r9": {
+      "status": "OPEN",
+      "title": "Audited Distillation Dataset Exporter (SFT + DPO)",
+      "ticket": ".factory/tickets/r9_distillation_exporter.md",
+      "receipt": ".factory/receipts/r9_distillation_exporter.md",
+      "claimed_by": null,
+      "opened": "2026-12-10T12:36:33.783155+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/pipeline/export_corpus.py",
+        "pyproject.toml",
+        "tests/test_export_corpus.py",
+        "README.md"
+      ],
+      "difficulty": "mechanical"
     }
   },
   "infra_notes": [],

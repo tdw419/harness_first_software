@@ -3,3 +3,8 @@
 {"actor": "factory-tick", "tick_failed": {"rung": "r4b", "problem": "builder TIMEOUT after 600s", "verify": null, "transient": true, "head_before": "ef03cd25b033", "head_after": null}, "ts": "2026-12-10T03:02:26.790296+00:00"}
 {"actor": "factory-tick", "tick_failed": {"rung": "r4b", "problem": "builder TIMEOUT after 600s", "verify": null, "transient": true, "head_before": "b493465995b5", "head_after": null}, "ts": "2026-12-10T03:12:57.962642+00:00"}
 {"actor": "operator", "rung_updated": {"rung": "r4b", "status": "LANDED", "commit": "38ee19d"}, "ts": "2026-12-10T03:17:26.886692+00:00"}
+{"actor": "operator", "rung_updated": {"rung": "r5", "status": "OPEN"}, "ts": "2026-12-10T12:36:33.625382+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r6", "difficulty": "medium"}, "ts": "2026-12-10T12:36:33.666262+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r7", "difficulty": "medium"}, "ts": "2026-12-10T12:36:33.705297+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r8", "difficulty": "medium"}, "ts": "2026-12-10T12:36:33.745098+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r9", "difficulty": "mechanical"}, "ts": "2026-12-10T12:36:33.785286+00:00"}
