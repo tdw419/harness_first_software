@@ -25,7 +25,14 @@ from pathlib import Path
 from typing import Any
 
 from .patchapply import apply_patch
-from .proposal import Proposal, ProposalFormatError, parse_solution, scan_test_code
+from .proposal import (
+    Proposal,
+    ProposalFormatError,
+    is_search_replace,
+    parse_search_replace,
+    parse_solution,
+    scan_test_code,
+)
 from .verifier import VerificationResult, WorktreeVerifier
 
 COMMIT_PREFIX = "fix(ai-apply)"
@@ -207,6 +214,13 @@ class PatchPipeline:
 
     @staticmethod
     def _files_in_diff(diff: str) -> list[str]:
+        if is_search_replace(diff):
+            try:
+                return sorted({s.path for s in parse_search_replace(diff)})
+            except ValueError:
+                # unparsable SR text — fall back to the raw FILE: lines
+                # so classification still sees the intended targets
+                return sorted(set(re.findall(r"^FILE:[ \t]*(.+)$", diff, re.M)))
         return sorted(set(re.findall(r"^\+\+\+ b/(.+)$", diff, re.M)))
 
 

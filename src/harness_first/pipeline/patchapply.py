@@ -33,33 +33,60 @@ _PATCH_CMD = ["patch", "-p1", "--fuzz=3", "--no-backup-if-mismatch",
 
 def _apply_search_replace(
         workdir: str | Path, diff: str, check: bool) -> tuple[bool, str]:
-    """Apply FILE:/SEARCH:/REPLACE: sections. check=True validates only
-    (parses sections, resolves paths, enforces count == 1) and writes
-    nothing."""
+    """Apply FILE:/SEARCH:/REPLACE: sections.
+
+    P0 confinement: every path is resolved against the worktree root and
+    must stay strictly inside it — absolute paths, ``..`` escapes and
+    symlinks resolving outside the root are all refused, and ``.git/``
+    is untouchable (a proposal is UNTRUSTED; Gate 2 runs it before any
+    human sees Apply).
+
+    P1 atomicity: all sections are validated and applied IN MEMORY
+    first (multiple sections to one file compose in order); nothing is
+    written unless every section passes. check=True validates and
+    writes nothing.
+    """
     try:
         sections = parse_search_replace(diff)
     except ValueError as exc:
         return False, f"search/replace parse: {exc}"
+    root = Path(workdir).resolve()
+    texts: dict[Path, str] = {}     # resolved target -> working copy
+    touched: set[Path] = set()
     for sec in sections:
-        target = Path(workdir) / sec.path
+        # -- confinement ------------------------------------------------
+        if not sec.path or sec.path.startswith("/"):
+            return False, (f"{sec.path or '(empty path)'}: absolute/empty "
+                           "paths are not allowed in SEARCH/REPLACE patches")
+        target = (root / sec.path).resolve()
+        if root not in target.parents:
+            return False, (f"{sec.path}: path escapes the worktree — "
+                           "refused")
+        rel = target.relative_to(root)
+        if ".git" in rel.parts:
+            return False, f"{sec.path}: refusing to patch inside .git/"
+        # -- validate + stage in memory ----------------------------------
         if sec.search is None:
             # full-file rewrite — short files and new files only
-            if target.exists():
-                n = len(target.read_text(
-                    encoding="utf-8", errors="replace").splitlines())
+            current = texts.get(target)
+            if current is None and target.is_file():
+                current = target.read_text(
+                    encoding="utf-8", errors="replace")
+            if current is not None:
+                n = len(current.splitlines())
                 if n > FULL_REWRITE_MAX_LINES:
                     return False, (
                         f"{sec.path}: full-file rewrite refused — target "
                         f"has {n} lines (max {FULL_REWRITE_MAX_LINES}); "
                         "use SEARCH:/REPLACE: sections")
-            if check:
-                continue
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(sec.replace, encoding="utf-8")
+            texts[target] = sec.replace
+            touched.add(target)
             continue
-        if not target.is_file():
-            return False, f"{sec.path}: not found for SEARCH/REPLACE"
-        text = target.read_text(encoding="utf-8", errors="replace")
+        text = texts.get(target)
+        if text is None:
+            if not target.is_file():
+                return False, f"{sec.path}: not found for SEARCH/REPLACE"
+            text = target.read_text(encoding="utf-8", errors="replace")
         old, new = sec.search, sec.replace
         count = text.count(old)
         if count != 1 and text.count(old + "\n") == 1:
@@ -74,11 +101,13 @@ def _apply_search_replace(
             return False, (
                 f"{sec.path}: SEARCH text appears {count} times (must be "
                 "exactly once) — add more surrounding context")
-        if check:
-            continue
-        target.write_text(text.replace(old, new, 1), encoding="utf-8")
+        texts[target] = text.replace(old, new, 1)
+        touched.add(target)
     if check:
         return True, "search/replace validated (count == 1 everywhere)"
+    for target in touched:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(texts[target], encoding="utf-8")
     files = ", ".join(s.path for s in sections)
     return True, f"applied search/replace to {len(sections)} file(s): {files}"
 

@@ -185,3 +185,86 @@ def test_apply_malformed_sr_is_soft_failure_not_exception(ws):
     ok, detail = apply_patch(ws, "FILE: src/calc.py\nSEARCH:\nold")
     assert not ok
     assert "search/replace parse" in detail
+
+
+# -- P0: worktree confinement ------------------------------------------------
+
+def test_p0_absolute_path_refused(ws, tmp_path_factory):
+    victim = tmp_path_factory.mktemp("victim") / "host.txt"
+    victim.write_text("do not touch")
+    ok, detail = apply_patch(ws, f"FILE: {victim}\nsmash\n")
+    assert not ok
+    assert "not allowed" in detail
+    assert victim.read_text() == "do not touch"
+
+
+def test_p0_parent_traversal_refused(ws, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    ok, detail = apply_patch(ws, "FILE: ../outside.py\nsmash\n")
+    assert not ok
+    assert "escapes the worktree" in detail
+    assert not (outside / "outside.py").exists()
+
+
+def test_p0_deep_traversal_refused(ws):
+    ok, detail = apply_patch(ws, "FILE: a/../../evil.py\nsmash\n")
+    assert not ok
+    assert "escapes the worktree" in detail
+    assert not (ws.parent / "evil.py").exists()
+
+
+def test_p0_dotgit_refused(ws):
+    ok, detail = apply_patch(ws, "FILE: .git/hooks/pre-commit\nsmash\n")
+    assert not ok
+    assert ".git" in detail
+
+
+def test_p0_symlink_escaping_worktree_refused(ws, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    victim = outside / "real.py"
+    victim.write_text("safe\n")
+    link = ws / "src" / "ladder.py"
+    link.symlink_to(victim)
+    ok, detail = apply_patch(ws, _sr("src/ladder.py", "safe", "smashed"))
+    assert not ok
+    assert "escapes the worktree" in detail
+    assert victim.read_text() == "safe\n"
+
+
+# -- P1: atomic multi-section apply ------------------------------------------
+
+def test_p1_failure_in_second_section_leaves_first_untouched(ws):
+    text = (_sr("src/calc.py", "return a - b", "return a + b") + "\n"
+            + _sr("src/calc.py", "TEXT THAT IS NOWHERE", "x"))
+    ok, detail = apply_patch(ws, text)
+    assert not ok
+    assert "0 times" in detail
+    # NOTHING was written — section 1's edit must not have landed
+    assert "return a - b" in (ws / "src" / "calc.py").read_text()
+    assert "return a + b" not in (ws / "src" / "calc.py").read_text()
+
+
+def test_p1_multiple_sections_same_file_compose(ws):
+    text = (_sr("src/calc.py", "return a - b", "return a + b") + "\n"
+            + _sr("src/calc.py", "return a * b", "return a ** b"))
+    ok, detail = apply_patch(ws, text)
+    assert ok, detail
+    body = (ws / "src" / "calc.py").read_text()
+    assert "a + b" in body and "a ** b" in body
+
+
+# -- P2: files_in_diff sees SEARCH/REPLACE paths ------------------------------
+
+def test_p2_files_in_diff_sees_sr_paths():
+    from harness_first.pipeline.pipeline import PatchPipeline
+    diff = _sr("src/plugins/x.py", "old", "new") + "\n" + \
+        _sr("src/core.py", "old2", "new2")
+    assert PatchPipeline._files_in_diff(diff) == ["src/core.py",
+                                                  "src/plugins/x.py"]
+
+
+def test_p2_summary_lists_sr_files():
+    text = ("```test\nassert True\n```\n```patch\n"
+            + _sr("src/plugin_view.py", "old", "new") + "```\n")
+    proposal = parse_solution(text)
+    assert proposal.summary()["files_in_patch"] == ["src/plugin_view.py"]
