@@ -328,6 +328,60 @@ def test_acp_presets_exist():
     assert PRESETS["Custom ACP"]["kind"] == "acp"
 
 
+# -- GUI wiring: Connection tab speaks the acp kind ----------------------------
+
+def test_acp_preset_toggles_form_config_and_banner(tk_root, tmp_path):
+    pytest.importorskip("tkinter")
+    from harness_first.gui.app import HarnessGui
+    app = HarnessGui(master=tk_root,
+                     settings_path=tmp_path / "llm_settings.json",
+                     projects_path=tmp_path / "projects.json")
+    try:
+        app.provider_combo.set("Antigravity (ACP)")
+        app._on_preset()
+        assert app.command_var.get() == "agy acp"
+        assert str(app.url_entry.cget("state")) == "disabled"
+        assert str(app.key_entry.cget("state")) == "disabled"
+        assert str(app.command_entry.cget("state")) == "normal"
+        cfg = app._current_config()
+        assert cfg.command == "agy acp"
+        assert cfg.transport == "acp"
+        app._set_llm_banner()
+        assert "ACP generator" in app.llm_banner.cget("text")
+        # back to an HTTP preset: command field disables again
+        app.provider_combo.set("Ollama (local)")
+        app._on_preset()
+        assert str(app.command_entry.cget("state")) == "disabled"
+        assert str(app.url_entry.cget("state")) == "normal"
+    finally:
+        app.close()
+
+
+def test_acp_named_connection_applies_as_custom_acp(tk_root, tmp_path):
+    pytest.importorskip("tkinter")
+    from harness_first.gui.app import HarnessGui
+    app = HarnessGui(master=tk_root,
+                     settings_path=tmp_path / "llm_settings.json",
+                     projects_path=tmp_path / "projects.json")
+    try:
+        app.store.upsert_connection("AGY acp", kind="acp", url="",
+                                    model="agy", command="opencode acp")
+        app._refresh_connection_combo()
+        app.conn_combo.set("AGY acp")
+        app._on_connection_apply()
+        assert app.provider_combo.get() == "Custom ACP"
+        assert app.command_var.get() == "opencode acp"
+        assert "ACP generator" in app.llm_banner.cget("text")
+        assert "[named: AGY acp]" in app.llm_banner.cget("text")
+        # saving the form back persists the acp kind round-trip
+        app._on_save_settings()
+        loaded = app.store.load()
+        assert loaded.kind == "acp"
+        assert loaded.command == "opencode acp"
+    finally:
+        app.close()
+
+
 # -- helpers --------------------------------------------------------------------
 
 def subprocess_head(repo) -> str:

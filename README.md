@@ -260,7 +260,7 @@ Ollama); the key is never displayed or stored.
 
 ### Connection tab
 
-The **Connection** tab now speaks two generator kinds:
+The **Connection** tab now speaks three generator kinds:
 
 **HTTP (OpenAI-compatible)** — provider presets: Ollama (local),
 LM Studio, llama.cpp-server, vLLM, OpenRouter, OpenAI, Groq, DeepSeek,
@@ -286,6 +286,23 @@ desktop-launched GUI without `~/.local/bin` on PATH still works.
 **Test** is a zero-token `shutil.which` probe. Live-verified end to end:
 Hermes generated a gate-passing fix for a seeded bug through the same
 RED/GREEN/SUITE ladder.
+
+**ACP (stdio JSON-RPC 2.0)** — for installed agents that expose an
+Agent Client Protocol server on stdio (`<agent> acp`): Antigravity
+(`agy acp`), OpenCode (`opencode acp`), or a custom command template.
+The stdlib `pipeline.acp` client runs the JSON-RPC handshake
+(`initialize` → `session/new` → `session/prompt`), accumulates the
+streamed `session/update` text chunks, and returns them as the
+proposal — inside the same throwaway detached worktree as the CLI
+transport, judged by the same three gates. Prompts travel inside the
+`session/prompt` JSON (never as a `{prompt}` argv token), unsupported
+agent-to-client requests are denied (never deadlock), and cooperative
+Cancel plus the per-gate timeout kill the subprocess, not just the
+wait. **Test** is a zero-token executable-resolution probe; settings
+persist `kind: "acp"` and named connections with it, fully
+backward-compatible with existing `http`/`cli` files. Wire conformance
+is verified against a local stdlib mock ACP server (no tokens, no
+network); live third-party ACP sessions are exercised by the operator.
 
 ### Named connections + Projects tab
 

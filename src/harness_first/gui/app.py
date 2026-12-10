@@ -3,14 +3,16 @@
 Two tabs:
   1. Diagnose — repo row, symptom, suspect modules, pasted proposal,
      actions, human gate, proof/diff/log panes.
-  2. Connection — two generator kinds. HTTP presets (Ollama / LM Studio /
+  2. Connection — three generator kinds. HTTP presets (Ollama / LM Studio /
      vLLM / llama.cpp / OpenRouter / OpenAI / Groq / DeepSeek / Mistral /
      Together / Custom) speak the OpenAI-compatible protocol handled by
      the stdlib `pipeline.llm` client. CLI presets (Hermes / Codex /
      Claude Code / Gemini / agy-ask / Custom) run an INSTALLED coding
-     agent inside a throwaway worktree — Generator–Gate: the agent is an
-     untrusted generator, the three gates judge whatever it emits.
-     No third-party LLM dependency either way.
+     agent inside a throwaway worktree. ACP presets (Antigravity /
+     OpenCode / Custom) speak newline-delimited JSON-RPC 2.0 to an
+     installed agent's stdio ACP server (`pipeline.acp`). Generator–Gate
+     throughout: the agent is an untrusted generator, the three gates
+     judge whatever it emits. No third-party LLM dependency either way.
 
 Skill laws honored here:
 - LLM + verification + git + connection probe all run on a background
@@ -32,6 +34,7 @@ import tkinter as tk
 from tkinter import filedialog, scrolledtext, simpledialog, ttk
 from pathlib import Path
 
+from ..pipeline.acp import test_acp_connection
 from ..pipeline.corpus import mark_applied
 from ..pipeline.llm import LLMConfig, test_cli_connection, test_connection
 from ..pipeline.pipeline import PatchPipeline, PipelineError
@@ -308,6 +311,11 @@ class HarnessGui:
         self.conn_combo.set(name.strip())
         self._set_status(f"named connection '{name.strip()}' saved")
 
+    def _preset_for_kind(self, kind: str) -> str:
+        """The provider combo is preset-keyed; map a stored kind onto its
+        Custom* preset so named-connection applies light the right form."""
+        return {"cli": "Custom CLI", "acp": "Custom ACP"}.get(kind, "Custom")
+
     def _on_connection_apply(self) -> None:
         name = self.conn_combo.get().strip()
         snap = self.store.connection(name)
@@ -315,8 +323,7 @@ class HarnessGui:
             self._set_status("select a named connection first")
             return
         self._active_connection_name = name
-        self.provider_combo.set(
-            "Custom CLI" if snap.get("kind") == "cli" else "Custom")
+        self.provider_combo.set(self._preset_for_kind(snap.get("kind", "http")))
         self.url_var.set(snap.get("url", ""))
         self.model_var.set(snap.get("model", ""))
         self.command_var.set(snap.get("command", ""))
@@ -349,8 +356,7 @@ class HarnessGui:
         if not snap:
             return False
         self._active_connection_name = name
-        self.provider_combo.set(
-            "Custom CLI" if snap.get("kind") == "cli" else "Custom")
+        self.provider_combo.set(self._preset_for_kind(snap.get("kind", "http")))
         self.url_var.set(snap.get("url", ""))
         self.model_var.set(snap.get("model", ""))
         self.command_var.set(snap.get("command", ""))
@@ -373,12 +379,14 @@ class HarnessGui:
         return (preset or {}).get("kind", "http")
 
     def _apply_kind_state(self) -> None:
-        cli = self._current_kind() == "cli"
-        state = "disabled" if cli else "normal"
+        # acp behaves like cli in the form: command entry live, URL /
+        # model / API key disabled (the ACP agent is local, tokenless)
+        stateful = self._current_kind() in ("cli", "acp")
+        state = "disabled" if stateful else "normal"
         self.url_entry.config(state=state)
         self.model_entry.config(state=state)
         self.key_entry.config(state=state)
-        self.command_entry.config(state="normal" if cli else "disabled")
+        self.command_entry.config(state="normal" if stateful else "disabled")
 
     def _load_settings_into_widgets(self) -> None:
         s = self.store.settings
@@ -395,10 +403,12 @@ class HarnessGui:
             self.key_state_label.config(text="remember ON, but no key saved yet")
 
     def _current_config(self) -> LLMConfig:
-        if self._current_kind() == "cli":
+        kind = self._current_kind()
+        if kind in ("cli", "acp"):
             argv0 = (self.command_var.get().strip().split() or ["cli"])[0]
             return LLMConfig(url="", model=argv0, key_present=False,
-                             command=self.command_var.get().strip())
+                             command=self.command_var.get().strip(),
+                             transport=kind)
         return LLMConfig(
             url=self.url_var.get().strip() or "http://localhost:11434/v1",
             model=self.model_var.get().strip() or "qwen2.5-coder:14b-64k",
@@ -417,11 +427,19 @@ class HarnessGui:
         return None
 
     def _on_test_connection(self) -> None:
-        if self._current_kind() == "cli":
+        kind = self._current_kind()
+        if kind == "cli":
             command = self.command_var.get().strip()
 
             def job():
                 ok, detail = test_cli_connection(command)
+                self._events.put(("tested", (ok, detail)))
+
+        elif kind == "acp":
+            command = self.command_var.get().strip()
+
+            def job():
+                ok, detail = test_acp_connection(command)
                 self._events.put(("tested", (ok, detail)))
 
         else:
@@ -500,10 +518,12 @@ class HarnessGui:
     def _set_llm_banner(self) -> None:
         named = (f" [named: {self._active_connection_name}]"
                  if self._active_connection_name else "")
-        if self._current_kind() == "cli":
+        kind = self._current_kind()
+        if kind in ("cli", "acp"):
+            label = "ACP generator" if kind == "acp" else "CLI generator"
             self.llm_banner.config(
-                text=f"LLM: {self._current_config().model} (CLI generator "
-                     f"— judged by the gates){named}")
+                text=f"LLM: {self._current_config().model} ({label} — "
+                     f"judged by the gates){named}")
             return
         cfg = self._current_config()
         key = self._session_key()
