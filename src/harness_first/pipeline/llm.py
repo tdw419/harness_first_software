@@ -69,8 +69,9 @@ class LLMConfig:
     model: str
     key_present: bool   # NEVER the raw key — existence only
     command: str = ""   # non-empty => stateful generator (CLI or ACP)
-    transport: str = "cli"  # "http" | "cli" | "acp"; default keeps the
-    # legacy CLI-by-command behavior for callers that don't set it
+    transport: str = ""  # "http" | "cli" | "acp"; "" derives from command
+    # ("" keeps legacy behavior for callers that don't set it: a command
+    # means the CLI transport, everything else is plain HTTP)
 
     def describe(self) -> dict:
         return {"url": self.url, "model": self.model,
