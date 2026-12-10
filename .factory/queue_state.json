@@ -100,13 +100,13 @@
       "difficulty": "medium"
     },
     "r9": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Audited Distillation Dataset Exporter (SFT + DPO)",
       "ticket": ".factory/tickets/r9_distillation_exporter.md",
       "receipt": ".factory/receipts/r9_distillation_exporter.md",
-      "claimed_by": null,
+      "claimed_by": "hermes-glm",
       "opened": "2026-12-10T12:36:33.783155+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T14:35:00+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
