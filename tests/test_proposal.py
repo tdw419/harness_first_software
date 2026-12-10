@@ -125,3 +125,55 @@ def test_scan_allows_legitimate_repro():
         "    assert add(2, 3) == 5, 'add() must add'\n"
     )
     assert scan_test_code(code) == []
+
+
+# -- fenced-content regression (audit: _BLOCK_RE backtick truncation) --------
+
+INDENTED_FENCES = '''```test
+def test_repro():
+    doc = """
+    Usage sample:
+    ```python
+    add(2, 3)
+    ```
+    """
+    assert False, "bug reproduced"
+```
+```patch
+--- a/m.py
++++ b/m.py
+@@ -1 +1 @@
+-a
++b
+```'''
+
+
+def test_parse_survives_indented_backticks_inside_test_block():
+    p = parse_solution(INDENTED_FENCES)
+    assert '```python' in p.test_code
+    assert p.test_code.rstrip().endswith('"')
+
+
+OUTER_FOUR_TICKS = '''````test
+def test_repro():
+    sample = """
+```python
+add(2, 3)
+```
+"""
+    assert False, "bug reproduced"
+````
+```patch
+--- a/m.py
++++ b/m.py
+@@ -1 +1 @@
+-a
++b
+```'''
+
+
+def test_parse_honors_four_tick_outer_fence():
+    p = parse_solution(OUTER_FOUR_TICKS)
+    assert '```python' in p.test_code
+    assert 'add(2, 3)' in p.test_code
+    assert "+b" in p.patch_diff

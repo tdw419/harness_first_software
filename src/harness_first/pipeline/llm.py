@@ -48,6 +48,8 @@ SYSTEM_BUGFIX_PROMPT = (
     "rejected. No filename comments, no prose. Then ```patch: a minimal\n"
     "unified diff fixing the root cause, with --- a/path / +++ b/path\n"
     "headers and correct context lines (include every blank line).\n"
+    "If a block itself contains ``` fences, open that block with FOUR\n"
+    "backticks (````test) and close it with four as well.\n"
     "2. No shell tools. No free-form instructions. The tests judge you.\n"
     "3. Never include secrets, user content, or absolute home paths."
 )

@@ -35,9 +35,34 @@ class Proposal:
         }
 
 
-_BLOCK_RE = re.compile(
-    r"```(test|patch)\s*\n(.*?)```", re.DOTALL
-)
+_OPEN_RE = re.compile(r"^(`{3,})[ \t]*(test|patch)[ \t]*\n", re.M)
+
+
+def _extract_blocks(text: str) -> list[tuple[str, str]]:
+    """Line-anchored fence scanner (markdown fence law).
+
+    A block opens at a line of 3+ backticks followed by `test`/`patch`
+    and closes at the first subsequent line that is ONLY backticks
+    (same count or more). An inner ``` that is mid-line or indented no
+    longer truncates the block — the old `(.*?)```' regex closed at any
+    first triple-backtick, mangling tests that contain fenced samples.
+    For bare inner fences models must wrap the whole block in 4+ ticks,
+    which the scanner honors via the width rule.
+    """
+    blocks: list[tuple[str, str]] = []
+    pos = 0
+    while True:
+        m = _OPEN_RE.search(text, pos)
+        if m is None:
+            break
+        close = re.compile(r"^(`{%d,})[ \t]*\r?$" % len(m.group(1)),
+                           re.M).search(text, m.end())
+        if close is None:
+            raise ProposalFormatError(
+                f"```{m.group(2)} block is not closed")
+        blocks.append((m.group(2), text[m.end():close.start()]))
+        pos = close.end()
+    return blocks
 
 
 def normalize_diff_headers(diff: str) -> str:
@@ -67,7 +92,7 @@ def normalize_diff_headers(diff: str) -> str:
 
 def parse_solution(text: str) -> Proposal:
     """Extract ```test and ```patch blocks; test MUST come first."""
-    matches = _BLOCK_RE.findall(text)
+    matches = _extract_blocks(text)
     if len(matches) != 2:
         raise ProposalFormatError(
             f"expected exactly two fenced blocks (```test then ```patch), "
