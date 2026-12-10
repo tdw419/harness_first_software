@@ -93,6 +93,54 @@ def test_ro_allowlist_readable_writes_not_confirmed(tmp_path):
         assert "writes NOT confined" in _honest_label()
 
 
+@LL
+def test_full_tier_confines_writes_two_state(tmp_path):
+    """r4b TWO-STATE gate on the ``full`` tier: writes INSIDE the rw
+    allowlist succeed (non-zero activity), writes OUTSIDE it (a ro-only
+    tree) are denied EACCES by the kernel — not by a fallback shim."""
+    rw = tmp_path / "rw"
+    rw.mkdir()
+    ro = tmp_path / "ro"
+    ro.mkdir()
+    (ro / "outside.txt").write_text("target")   # the target to protect
+    spec = _landlock_spec(ro=[str(ro)], rw=[str(rw)], net=False,
+                          scopes=False, tier="full")
+    inside = (
+        f"open({str(rw / 'inside.txt')!r}, 'w').write('ok')\n"
+        "print('INSIDE_WRITE_OK')\n"
+    )
+    proc = _run(landlock_shim_cmd(spec, ["python3", "-c", inside]))
+    assert proc.returncode == 0, proc.stderr[-300:]
+    assert "INSIDE_WRITE_OK" in proc.stdout
+    assert (rw / "inside.txt").read_text() == "ok"
+
+    spec = _landlock_spec(ro=[str(ro)], rw=[str(rw)], net=False,
+                          scopes=False, tier="full")
+    outside = (
+        "try:\n"
+        f"    open({str(ro / 'outside.txt')!r}, 'a').write('x')\n"
+        "    print('OUTSIDE_WRITE_ALLOWED')\n"
+        "except PermissionError:\n"
+        "    print('OUTSIDE_WRITE_DENIED')\n"
+    )
+    proc = _run(landlock_shim_cmd(spec, ["python3", "-c", outside]))
+    assert proc.returncode == 0, proc.stderr[-300:]
+    assert "OUTSIDE_WRITE_DENIED" in proc.stdout
+
+
+@LL
+def test_caps_report_real_abi_full_mode_with_net():
+    """r4b: the probe must land on the full tier, report the REAL
+    Landlock ABI version (not the errata bitmask 0xf), and keep TCP
+    denial enabled when the caller did not allow net."""
+    caps = landlock_caps()
+    assert caps["mode"] == "full"
+    assert caps["abi"] != 15        # 15 = CREATE_RULESET_ERRATA, not ABI
+    assert caps["abi"] >= 1
+    if caps["abi"] >= 4:
+        assert caps["net"] is True
+
+
 def _honest_label() -> str:
     from harness_first.pipeline.verifier import _net_isolation_label
     return _net_isolation_label(IsolationLevel.LANDLOCK)
