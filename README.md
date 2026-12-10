@@ -277,6 +277,25 @@ dependency trees included) verify exactly as they run. Live-verified
 end to end against a real private repo: RED/GREEN/SUITE all PASS with
 the real repo untouched.
 
+### Knowledge (RAG) tab
+
+A fourth tab binds a local RAG knowledge base through
+`~/.config/harness_first/rag.json` (`chmod 0600`, private paths never
+in this repo): db path, query command, optional update command, and a
+CPU-only toggle. The GUI opens the db **strictly read-only**
+(`file:...?mode=ro`, 2s lock timeout) for status, domain browsing and
+curated facts — it never writes or contends with WAL writers. Semantic
+search shells out to the RAG repo's own `query.py --json` as
+shlex.split'd argv (never a shell), keeps stdout/stderr separate so
+torch warnings can't corrupt the JSON, runs on a background thread
+with cooperative Stop, and can force `CUDA_VISIBLE_DEVICES=""` so
+queries never collide with GPU workloads. **Attach to Diagnose** ships
+selected hits into the Diagnose prompt scrubbed (receipt redaction),
+fenced as untrusted, capped at 12k chars, and headed by the prior-art
+law: RAG supplies PRIOR ART, never VERDICTS — the tests decide. A
+visible "attached prior art: N docs" bar on Diagnose shows what is
+riding along. Live-verified against a real 5k-doc RAG db.
+
 ## Generator–Gate: any harness proposes, the gate decides
 
 The CLI generator support formalizes the split this whole repo is built

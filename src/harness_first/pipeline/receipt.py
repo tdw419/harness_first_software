@@ -42,6 +42,10 @@ def _scrub_text(text: str) -> str:
     return _scrub_secrets(_scrub_home(text))
 
 
+# public alias — gui.rag and other tiers scrub through this name
+scrub_text = _scrub_text
+
+
 class ReceiptError(ValueError):
     pass
 

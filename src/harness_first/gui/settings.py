@@ -118,6 +118,8 @@ class SettingsStore:
                     or not isinstance(snap, dict):
                 continue   # deny-by-default: malformed entries are dropped
             out[name] = {f: str(snap.get(f, "")) for f in fields}
+            if out[name]["kind"] not in ("http", "cli"):
+                out[name]["kind"] = "http"   # clamp invalid kinds
         return out
 
     def upsert_connection(self, name: str, *, kind: str, url: str,

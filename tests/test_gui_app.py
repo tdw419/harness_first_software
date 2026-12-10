@@ -166,9 +166,10 @@ def make_app_tmp(tk_root, tmp_path, complete_fn=None):
 def test_connection_tab_widgets_exist(tk_root, tmp_path):
     app = make_app_tmp(tk_root, tmp_path)
     try:
-        assert app.notebook.tabs() and len(app.notebook.tabs()) == 3
+        assert app.notebook.tabs() and len(app.notebook.tabs()) == 4
         assert app.notebook.tab(1, "text") == "Connection"
         assert app.notebook.tab(2, "text") == "Projects"
+        assert app.notebook.tab(3, "text") == "Knowledge (RAG)"
         assert app.provider_combo.get() == "Ollama (local)"  # default preset
         assert "11434" in app.url_var.get()
         assert str(app.key_entry["show"])  # masked

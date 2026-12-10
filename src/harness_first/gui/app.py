@@ -40,6 +40,8 @@ from . import controller
 from .controller import DiagnosisOutcome
 from .settings import PRESETS, LLMSettings, SettingsStore
 from .projects import ProjectProfile, ProjectsStore
+from . import rag as rag_mod
+from .rag import RagConfig, RagConfigStore, RagError
 from ..pipeline.discovery import scan_installed
 
 POLL_MS = 100
@@ -55,7 +57,7 @@ class HarnessGui:
 
     def __init__(self, master: tk.Tk | tk.Toplevel | None = None,
                  complete_fn=None, settings_path=None,
-                 projects_path=None) -> None:
+                 projects_path=None, rag_path=None) -> None:
         self._owns_root = master is None
         root = master if master is not None else tk.Tk()
         self.root: tk.Tk | tk.Toplevel = root
@@ -65,11 +67,14 @@ class HarnessGui:
         self._complete_fn = complete_fn
         self._worker: threading.Thread | None = None
         self._cancel = threading.Event()
+        self._rag_cancel = threading.Event()
         self._events: queue.Queue = queue.Queue()
         self._card = None          # live, verified DiffCard — the only landable thing
         self._closed = False
         self._after_jobs: set[str] = set()
         self._corpus_ref: str | None = None
+        self._attached_art: str = ""     # fenced RAG prior art riding along
+        self._rag_results: list[dict] = []
 
         self.store = SettingsStore(settings_path)
         self.store.load()
@@ -79,18 +84,23 @@ class HarnessGui:
         self.tab_diagnose = ttk.Frame(self.notebook)
         self.tab_connection = ttk.Frame(self.notebook)
         self.tab_projects = ttk.Frame(self.notebook)
+        self.tab_rag = ttk.Frame(self.notebook)
         self.notebook.add(self.tab_diagnose, text="Diagnose")
         self.notebook.add(self.tab_connection, text="Connection")
         self.notebook.add(self.tab_projects, text="Projects")
+        self.notebook.add(self.tab_rag, text="Knowledge (RAG)")
 
         self.projects_store = ProjectsStore(projects_path)
         self._active_profile: ProjectProfile | None = None
         self._active_connection_name: str | None = None
         self.pf_conn_combo: ttk.Combobox | None = None
+        self.rag_store = RagConfigStore(rag_path)
+        self.rag_store.load()
 
         self._build_diagnose_tab()
         self._build_connection_tab()
         self._build_projects_tab()
+        self._build_rag_tab()
         self._load_settings_into_widgets()
         self._set_llm_banner()
         self._schedule_poll()
@@ -108,6 +118,8 @@ class HarnessGui:
 
         self.llm_banner = ttk.Label(root, foreground="#555")
         self.llm_banner.pack(fill="x", padx=8)
+        self.prior_art_label = ttk.Label(root, foreground="#0a6")
+        self.prior_art_bar_hidden = True
 
         box = ttk.Frame(root); box.pack(fill="both", expand=True, padx=8, pady=4)
 
@@ -690,6 +702,224 @@ class HarnessGui:
         except (OSError, ValueError) as exc:
             self._set_status(f"ERROR launching: {exc}")
 
+    # -- tab 4: knowledge (RAG) --------------------------------------------------
+
+    def _build_rag_tab(self) -> None:
+        f = ttk.Frame(self.tab_rag)
+        f.pack(fill="both", expand=True, padx=12, pady=12)
+
+        cfgf = ttk.LabelFrame(f, text="config (~/.config/harness_first/rag.json, 0600)")
+        cfgf.pack(fill="x")
+        self.rag_db_var = tk.StringVar(value=self.rag_store.config.db_path)
+        self.rag_query_var = tk.StringVar(value=self.rag_store.config.query_cmd)
+        self.rag_update_var = tk.StringVar(value=self.rag_store.config.update_cmd)
+        self.rag_cpu_var = tk.BooleanVar(value=self.rag_store.config.cpu_only)
+        rows = [
+            ("db path (read-only access):", self.rag_db_var),
+            ("query command (query.py --json):", self.rag_query_var),
+            ("update command (optional):", self.rag_update_var),
+        ]
+        for i, (label, var) in enumerate(rows):
+            ttk.Label(cfgf, text=label).grid(row=i, column=0, sticky="w", pady=2)
+            ttk.Entry(cfgf, textvariable=var, width=64).grid(
+                row=i, column=1, sticky="ew", padx=6)
+        ttk.Checkbutton(
+            cfgf, text="CPU-only queries (CUDA_VISIBLE_DEVICES=\"\" — "
+                       "never collide with GPU workloads)",
+            variable=self.rag_cpu_var).grid(row=3, columnspan=2, sticky="w", pady=2)
+        cfg_btns = ttk.Frame(cfgf)
+        cfg_btns.grid(row=4, columnspan=2, sticky="w", pady=(4, 2))
+        ttk.Button(cfg_btns, text="Save config",
+                   command=self._on_rag_save_config).pack(side="left")
+        ttk.Button(cfg_btns, text="Reload config",
+                   command=self._on_rag_reload_config).pack(side="left", padx=6)
+        ttk.Button(cfg_btns, text="DB status",
+                   command=self._on_rag_status).pack(side="left")
+        self.rag_status_var = tk.StringVar(value="no db loaded")
+        ttk.Label(cfgf, textvariable=self.rag_status_var,
+                  foreground="#555", justify="left", wraplength=640).grid(
+            row=5, columnspan=2, sticky="w", pady=(2, 4))
+        cfgf.columnconfigure(1, weight=1)
+
+        sf = ttk.LabelFrame(f, text="semantic search (background thread — never blocks the UI)")
+        sf.pack(fill="x", pady=6)
+        ttk.Label(sf, text="query:").grid(row=0, column=0, sticky="w", pady=2)
+        self.rag_q_var = tk.StringVar()
+        ttk.Entry(sf, textvariable=self.rag_q_var, width=52).grid(
+            row=0, column=1, sticky="ew", padx=6)
+        ttk.Label(sf, text="domain:").grid(row=1, column=0, sticky="w")
+        self.rag_domain_var = tk.StringVar(value="")
+        self.rag_domain_combo = ttk.Combobox(
+            sf, textvariable=self.rag_domain_var, values=[""], width=22)
+        self.rag_domain_combo.grid(row=1, column=1, sticky="w", padx=6)
+        ttk.Label(sf, text="maturity:").grid(row=2, column=0, sticky="w")
+        self.rag_maturity_var = tk.StringVar(value="")
+        ttk.Combobox(sf, textvariable=self.rag_maturity_var,
+                     values=["", "core", "validated", "draft"],
+                     width=22).grid(row=2, column=1, sticky="w", padx=6)
+        ttk.Label(sf, text="limit:").grid(row=3, column=0, sticky="w")
+        self.rag_limit_var = tk.StringVar(value="5")
+        ttk.Spinbox(sf, from_=1, to=25, textvariable=self.rag_limit_var,
+                    width=5).grid(row=3, column=1, sticky="w", padx=6)
+        s_btns = ttk.Frame(sf)
+        s_btns.grid(row=4, columnspan=2, sticky="w", pady=(6, 2))
+        self.rag_search_btn = ttk.Button(
+            s_btns, text="Search", command=self._on_rag_search)
+        self.rag_search_btn.pack(side="left")
+        ttk.Button(s_btns, text="Stop",
+                   command=self._on_rag_stop).pack(side="left", padx=6)
+        sf.columnconfigure(1, weight=1)
+
+        rf = ttk.LabelFrame(f, text="results (select to preview)")
+        rf.pack(fill="both", expand=True, pady=6)
+        self.rag_results_list = tk.Listbox(rf, height=7, exportselection=False)
+        self.rag_results_list.pack(side="top", fill="both", expand=True,
+                                   padx=4, pady=4)
+        self.rag_results_list.bind("<<ListboxSelect>>", self._on_rag_selected)
+        self.rag_preview = scrolledtext.ScrolledText(rf, height=6,
+                                                     state="disabled")
+        self.rag_preview.pack(side="top", fill="both", expand=True,
+                              padx=4, pady=(0, 4))
+        a_btns = ttk.Frame(rf)
+        a_btns.pack(side="bottom", fill="x", padx=4, pady=(0, 4))
+        ttk.Button(a_btns, text="Attach selected to Diagnose",
+                   command=self._on_rag_attach).pack(side="left")
+        ttk.Button(a_btns, text="Clear attached",
+                   command=self._on_rag_clear_attach).pack(side="left", padx=6)
+
+        ttk.Label(f, foreground="#555", justify="left", wraplength=640,
+                  text=(
+                      "The GUI opens the RAG db strictly read-only "
+                      "(mode=ro). Attached prior art is scrubbed, fenced as "
+                      "untrusted, capped at 12k chars, and headed by the "
+                      "prior-art law: RAG supplies PRIOR ART, never "
+                      "VERDICTS — the tests decide. Keep queries CPU-only "
+                      "when GPU batteries are running.")
+                  ).pack(fill="x")
+
+    def _on_rag_save_config(self) -> None:
+        cfg = RagConfig(db_path=self.rag_db_var.get().strip(),
+                        query_cmd=self.rag_query_var.get().strip(),
+                        update_cmd=self.rag_update_var.get().strip(),
+                        cpu_only=bool(self.rag_cpu_var.get()))
+        try:
+            self.rag_store.save(cfg)
+        except OSError as exc:
+            self._set_status(f"could not save rag config: {exc}")
+            return
+        self._set_status(f"rag config saved to {self.rag_store.path}")
+
+    def _on_rag_reload_config(self) -> None:
+        cfg = self.rag_store.load()
+        self.rag_db_var.set(cfg.db_path)
+        self.rag_query_var.set(cfg.query_cmd)
+        self.rag_update_var.set(cfg.update_cmd)
+        self.rag_cpu_var.set(cfg.cpu_only)
+        self._set_status("rag config reloaded")
+
+    def _on_rag_status(self) -> None:
+        db = self.rag_db_var.get().strip()
+        if not db:
+            self._set_status("set the db path first")
+            return
+
+        def job():
+            try:
+                info = rag_mod.status(db)
+                facts = rag_mod.curated_facts(db, limit=200)
+                self._events.put(("rag_status", (info, facts)))
+            except RagError as exc:
+                self._events.put(("rag_error", str(exc)))
+
+        self._run_worker(job)
+
+    def _handle_rag_status(self, payload) -> None:
+        info, facts = payload
+        self.rag_status_var.set(
+            f"{info['total']} docs | domains: "
+            f"{', '.join(f'{k}={v}' for k, v in info['domains'].items())} | "
+            f"maturity: {info['maturities']} | curated facts: "
+            f"{info['curated_facts']}")
+        self.rag_domain_combo["values"] = [""] + list(info["domains"])
+        self._set_status(f"rag db status: {info['total']} docs")
+
+    def _on_rag_search(self) -> None:
+        cmd = self.rag_query_var.get().strip()
+        query = self.rag_q_var.get().strip()
+        if not cmd or not query:
+            self._set_status("configure the query command and type a query")
+            return
+        try:
+            limit = int(self.rag_limit_var.get())
+        except ValueError:
+            limit = 5
+        self._rag_cancel.clear()
+        cancel = self._rag_cancel
+
+        def job():
+            try:
+                docs = rag_mod.search(
+                    cmd, query,
+                    domain=self.rag_domain_var.get(),
+                    maturity=self.rag_maturity_var.get(),
+                    limit=limit, cpu_only=bool(self.rag_cpu_var.get()),
+                    cancel=cancel)
+                self._events.put(("rag_results", docs))
+            except RagError as exc:
+                self._events.put(("rag_error", str(exc)))
+
+        self._run_worker(job)
+
+    def _on_rag_stop(self) -> None:
+        self._rag_cancel.set()
+        self._set_status("stopping rag search…")
+
+    def _handle_rag_results(self, docs: list[dict]) -> None:
+        self._rag_results = docs
+        self.rag_results_list.delete(0, "end")
+        for i, doc in enumerate(docs, 1):
+            concept = str(doc.get("concept", doc.get("file",
+                                                     doc.get("subject",
+                                                             f"doc {i}"))))
+            score = doc.get("similarity", doc.get("score", ""))
+            maturity = doc.get("maturity", "")
+            suffix = (f"  [{score}]" if score != "" else "") + \
+                     (f" ({maturity})" if maturity else "")
+            self.rag_results_list.insert("end", f"{i}. {concept}{suffix}")
+        self._set_status(f"rag search: {len(docs)} hit(s)")
+
+    def _on_rag_selected(self, _event=None) -> None:
+        sel = self.rag_results_list.curselection()
+        if not sel or sel[0] >= len(self._rag_results):
+            return
+        doc = self._rag_results[sel[0]]
+        body = str(doc.get("preview", doc.get("content",
+                                              doc.get("statement", ""))))
+        self.rag_preview.config(state="normal")
+        self.rag_preview.delete("1.0", "end")
+        self.rag_preview.insert("1.0", body)
+        self.rag_preview.config(state="disabled")
+
+    def _on_rag_attach(self) -> None:
+        sel = self.rag_results_list.curselection()
+        if not sel or sel[0] >= len(self._rag_results):
+            self._set_status("select search hits to attach first")
+            return
+        docs = [self._rag_results[i] for i in sel]
+        self._attached_art = rag_mod.format_prior_art(docs)
+        n = len(docs)
+        self.prior_art_label.config(
+            text=f"attached prior art: {n} doc(s), "
+                 f"{len(self._attached_art)} chars [Clear on the RAG tab]")
+        self.prior_art_label.pack(fill="x", padx=8, after=self.llm_banner)
+        self._set_status(f"attached {n} prior-art doc(s) to Diagnose "
+                         f"(scrubbed, fenced, capped)")
+
+    def _on_rag_clear_attach(self) -> None:
+        self._attached_art = ""
+        self.prior_art_label.pack_forget()
+        self._set_status("attached prior art cleared")
+
     # -- shared actions ----------------------------------------------------------
 
     def _browse(self) -> None:
@@ -741,6 +971,8 @@ class HarnessGui:
         if not symptom:
             self._set_status("describe the bug first")
             return
+        if self._attached_art:
+            symptom = f"{symptom}\n\n{self._attached_art}"
         suspects = [m.strip() for m in self.modules_var.get().split(",") if m.strip()]
         cfg = self._current_config()
         key = self._session_key()
@@ -846,6 +1078,13 @@ class HarnessGui:
                 self._bind_discovered(payload)
                 self._set_status(
                     f"found {len(payload)} installed harness(es)")
+            elif kind == "rag_status":
+                self._handle_rag_status(payload)
+            elif kind == "rag_results":
+                self._handle_rag_results(payload)
+            elif kind == "rag_error":
+                self._set_status(f"rag: {payload}")
+                self._log_line(f"RAG ERROR {payload}")
             elif kind == "crash":
                 self._set_status(str(payload))
                 self._log_line(f"ERROR {payload}")
