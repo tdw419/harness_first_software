@@ -24,6 +24,22 @@ UI_SNAPSHOT_CAP = 2_048
 ACTION_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 SECRET_KEY_RE = re.compile(r"key|token|secret|password", re.IGNORECASE)
 
+_BEARER_RE = re.compile(r"Bearer\s+\S+", re.IGNORECASE)
+_URL_CRED_RE = re.compile(r"(://[^\s/@]+:)\S+(@)")
+_KEY_PREFIX_RE = re.compile(
+    r"\b(?:sk|rk|pk|AKIA|ghp|gho|ghu|github_pat|xoxb|xoxp|xoxa|AIza)"
+    r"[A-Za-z0-9_\-]{8,}")
+
+
+def _scrub_secrets(text: str) -> str:
+    text = _BEARER_RE.sub("Bearer [REDACTED]", text)
+    text = _URL_CRED_RE.sub(r"\1[REDACTED]\2", text)
+    return _KEY_PREFIX_RE.sub("[REDACTED]", text)
+
+
+def _scrub_text(text: str) -> str:
+    return _scrub_secrets(_scrub_home(text))
+
 
 class ReceiptError(ValueError):
     pass
@@ -60,7 +76,7 @@ def redact(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return [redact(v) for v in value]
     if isinstance(value, str):
-        return _scrub_home(value)
+        return _scrub_text(value)
     return value
 
 
@@ -104,11 +120,11 @@ def make_receipt(
             ui_snapshot = {"truncated": True, "len": len(snapshot_json)}
 
     receipt = BugReceipt(
-        description=_scrub_home(description)[:DESCRIPTION_CAP],
+        description=_scrub_text(description)[:DESCRIPTION_CAP],
         invariants=redact(invariants),
         recent_actions=list(recent_actions),
-        error_ring=[_scrub_home(e) for e in ring],
+        error_ring=[_scrub_text(e) for e in ring],
         ui_snapshot=redact(ui_snapshot) if ui_snapshot else None,
-        last_exception=_scrub_home(last_exception[:ERROR_CAP]) if last_exception else None,
+        last_exception=_scrub_text(last_exception[:ERROR_CAP]) if last_exception else None,
     )
     return receipt

@@ -83,3 +83,33 @@ def test_redact_passes_primitives_through():
     assert redact(42) == 42
     assert redact(None) is None
     assert redact(True) is True
+
+
+# -- audit hardening: scrub bearer tokens / URL creds / key prefixes --------
+
+def test_redact_scrubs_bearer_url_cred_and_key_prefixes():
+    dirty = ("Authorization: Bearer abc123def456; db=postgres://app:hunter2@db/x; "
+             "k=sk-abcdefghijklmnop1234; ak=AKIAIOSFODNN7EXAMPLE; "
+             "gh=ghp_0123456789abcdefABCDEF")
+    out = redact(dirty)
+    assert "abc123def456" not in out
+    assert "hunter2" not in out
+    assert "postgres://app:[REDACTED]@db/x" in out
+    assert "sk-abcdefghijklmnop1234" not in out and "[REDACTED]" in out
+    assert "AKIAIOSFODNN7EXAMPLE" not in out
+    assert "ghp_0123456789abcdefABCDEF" not in out
+
+
+def test_receipt_error_ring_scrubs_secrets():
+    receipt = make_receipt(
+        "upload failed",
+        {"ok": False},
+        [],
+        error_ring=["requests.exceptions.HTTPError: 401 for Bearer realtoken123456"],
+    )
+    assert "realtoken123456" not in receipt.to_json()
+
+
+def test_url_without_credentials_untouched():
+    url = "see https://example.com/docs and http://localhost:11434/v1"
+    assert redact(url) == url
