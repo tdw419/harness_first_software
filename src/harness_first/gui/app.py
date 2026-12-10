@@ -1114,6 +1114,49 @@ class HarnessGui:
             info["afters"].add(job)
         return job
 
+    # -- declarative organ mount (r8) ----------------------------------------------
+    #
+    # A JSON spec renders onto a mounted tab through the locked widget
+    # catalog. Validate-then-render: a rejected spec creates zero
+    # widgets and leaves the previous surface untouched.
+
+    def mount_declarative_tab(self, key: str, spec: dict, actions: dict):
+        """Mount a new tab whose contents render from a declarative
+        spec. Raises DeclarativeSchemaError before any widget exists
+        when the spec violates the locked catalog / action allowlist."""
+        from .declarative import DeclarativeSchemaError, render_surface, validate_spec
+        validate_spec(spec, actions)     # zero-widgets-on-failure gate
+        title = (spec.get("props") or {}).get("title") or key
+        frame = self.mount_tab(key, str(title))
+        try:
+            surface = render_surface(frame, spec, actions)
+        except DeclarativeSchemaError:
+            self.unmount_tab(key)        # never leave a half-built organ
+            raise
+        self._mounted_tabs[key]["surface"] = surface
+        return surface
+
+    def update_declarative_tab(self, key: str, spec: dict, actions: dict):
+        """Hot-swap a mounted declarative tab's contents in place: the
+        old surface is destroyed, the new one rendered, the tab (and
+        its position/count) untouched. A rejected spec raises BEFORE
+        the old surface is destroyed."""
+        from .declarative import DeclarativeSchemaError, render_surface, validate_spec
+        info = self._mounted_tabs.get(key)
+        if info is None:
+            raise ValueError(f"tab '{key}' is not mounted")
+        validate_spec(spec, actions)     # validate BEFORE destroying anything
+        old = info.get("surface")
+        if old is not None:
+            for widget in old.widgets:
+                try:
+                    widget.destroy()
+                except tk.TclError:
+                    pass
+        surface = render_surface(info["frame"], spec, actions)
+        info["surface"] = surface
+        return surface
+
     def _schedule_poll(self) -> None:
         job = self.root.after(POLL_MS, self._poll)
         self._after_jobs.add(job)

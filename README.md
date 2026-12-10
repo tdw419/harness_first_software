@@ -449,6 +449,29 @@ fails, is refused, or locks out) writes the ticket into the target
 repo's `.factory/tickets/` — or a temp directory when `.factory` is
 absent — and reports the path in the status line.
 
+## Declarative UI organ: zero-restart tab rendering
+
+GUI features can appear at runtime without restarting the host and
+without `eval`/`exec`/`importlib.reload`. A JSON spec describes a
+widget tree; `gui.declarative.validate_spec` gates it against a locked
+catalog (`frame`, `label`, `button`, `entry`, `text`, `menubutton`,
+`separator`) with fixed prop keys per type, max depth 8, max 128
+nodes, and an action allowlist — the spec carries only NAMES that
+resolve against host-registered Python callables, never code and
+never raw Tcl commands. Any violation raises `DeclarativeSchemaError`
+BEFORE a single widget exists (validate-then-render).
+
+```python
+app.mount_declarative_tab("lab", spec, {"save": save_callback})
+app.update_declarative_tab("lab", new_spec, actions)   # in-place hot-swap
+app.unmount_tab("lab")                                 # full organ teardown
+```
+
+Mounting goes through the r3 Tab Organ Mount API, so declarative tabs
+get the same tracked `after()`-job teardown as hand-built organs.
+Rejections are total: a bad spec on `mount` creates zero widgets; a
+bad spec on `update` leaves the previous surface intact.
+
 ## Headless gate: `harness-first-judge`
 
 Outer orchestrators (Hermes, Antigravity, cron, CI) sit ABOVE the gate
