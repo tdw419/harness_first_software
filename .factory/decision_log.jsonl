@@ -13,3 +13,7 @@
 {"actor": "factory-tick", "tick": {"rung": "r7", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "d03bdb6107bf", "head_after": "d7bdbe4add04", "receipt": ".factory/receipts/r7_stage_ticket_retry_lock.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T13:41:28.188818+00:00"}
 {"actor": "factory-tick", "tick": {"rung": "r8", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "d7bdbe4add04", "head_after": "c7efb79823bf", "receipt": ".factory/receipts/r8_declarative_ui_organ.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T14:14:59.592035+00:00"}
 {"actor": "factory-tick", "tick": {"rung": "r9", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "c7efb79823bf", "head_after": "19f6d9b518ce", "receipt": ".factory/receipts/r9_distillation_exporter.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-10T14:39:15.174163+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r10", "difficulty": "medium"}, "ts": "2026-12-10T16:05:13.706145+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r11", "difficulty": "medium"}, "ts": "2026-12-10T16:05:13.749388+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r12", "difficulty": "medium"}, "ts": "2026-12-10T16:05:13.790874+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r13", "difficulty": "medium"}, "ts": "2026-12-10T16:05:13.833837+00:00"}
