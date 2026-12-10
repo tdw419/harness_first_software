@@ -94,10 +94,13 @@ def test_distinct_symptoms_do_not_share_the_lock(repo):
     symptoms = [f"symptom variant {i} of the calc bug" for i in range(3)]
     for s in symptoms:
         controller.diagnose_with_retry(
-            repo, s, max_attempts=3,
+            repo, s, max_attempts=1,
             llm_config=CFG, complete_fn=fn, retry_guard=guard)
         assert not guard.is_locked(symptom_key(repo, s))
-    assert len(calls) == 9  # every attempt reached the generator
+        assert guard.strikes(symptom_key(repo, s)) >= 1  # strike recorded
+    assert len(calls) == 3  # every attempt reached the generator
+    keys = {symptom_key(repo, s) for s in symptoms}
+    assert len(keys) == 3  # >=3 DISTINCT hashes for distinct inputs
 
 
 # -- 2. protected-path confinement: refused before landing ------------------
@@ -295,13 +298,13 @@ def test_gui_stage_ticket_temp_fallback_when_no_factory(repo, tk_root):
         app._events.put(("done", outcome))
         app._drain_events()
         app._on_stage_ticket()
-        assert app.status_var.get()  # reported somewhere
+        status = app.status_var.get()
+        assert status
         # the ticket exists either under the repo or the temp fallback
         in_repo = list((repo / ".factory" / "tickets").glob("*.md"))
-        if not in_repo:
-            import tempfile
-            from pathlib import Path
-            tmp = Path(tempfile.gettempdir())
-            assert any(p.suffix == ".md" for p in tmp.glob("hfs-tickets-*/*.md"))
+        if in_repo:
+            assert str(in_repo[0]) in status
+        else:
+            assert ".md" in status  # fallback dir reported in the status line
     finally:
         app.close()

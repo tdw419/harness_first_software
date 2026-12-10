@@ -20,6 +20,12 @@ from typing import Callable, Sequence
 
 from ..pipeline.acp import complete_acp
 from ..pipeline.corpus import append_record
+from ..pipeline.escalation import (
+    LOOP_REFUSAL,
+    RetryGuard,
+    check_protected_paths,
+    symptom_key,
+)
 from ..pipeline.llm import (
     LLMConfig,
     LLMError,
@@ -81,6 +87,8 @@ class DiagnosisOutcome:
     symptom: str = ""
     attempts: int = 1
     verifier_kwargs: dict = field(default_factory=dict)
+    escalated: bool = False
+    ticket_path: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -269,18 +277,38 @@ def diagnose_with_retry(
     test_args: Sequence[str] | None = None,
     python: str = "",
     pass_display: bool = False,
+    retry_guard: RetryGuard | None = None,
+    protected_prefixes: Sequence[str] = (),
 ) -> DiagnosisOutcome:
     """Model-agnostic execution-feedback loop (the Databricks finding,
     +8-23% solve rate by attempt 5): each rejected attempt's gate proof
     (proof_summary) becomes the next prompt's feedback. Works for every
     generator — local Ollama, hermes, codex, claude, gemini — because it
     lives HERE, above the transport, not inside any one agent.
+
+    `retry_guard` adds the max-3 fault lock: 3 consecutive failures of
+    the same (repo, symptom) refuse the next attempt BEFORE any LLM
+    call, with `escalated` set and LOOP_REFUSAL in `error`. A success
+    clears the counter. `protected_prefixes` refuses (before landing)
+    any verified proposal whose files target immutable paths.
     """
     progress = progress or (lambda _msg: None)
     max_attempts = max(1, max_attempts)
+    fault_key = symptom_key(repo_path, symptom)
     outcome: DiagnosisOutcome | None = None
     feedback = ""
     for attempt in range(1, max_attempts + 1):
+        if retry_guard is not None and retry_guard.is_locked(fault_key):
+            outcome = DiagnosisOutcome(repo=Path(repo_path))
+            outcome.symptom = symptom
+            outcome.attempts = attempt
+            outcome.escalated = True
+            outcome.error = (
+                f"{LOOP_REFUSAL} (retry lock: "
+                f"{retry_guard.strikes(fault_key)}/{retry_guard.max_strikes} "
+                f"strikes on this symptom — 0 LLM calls made)")
+            progress(outcome.error)
+            return outcome
         if attempt > 1:
             progress(f"retrying with gate proof as feedback "
                      f"(attempt {attempt}/{max_attempts})")
@@ -291,6 +319,25 @@ def diagnose_with_retry(
             feedback=feedback, test_args=test_args, python=python,
             pass_display=pass_display)
         outcome.attempts = attempt
+        # protected-path confinement: a verified proposal targeting an
+        # immutable prefix is refused before landing and flagged for
+        # escalation — the card is cleared so the human gate can't land it
+        if (protected_prefixes and outcome.card is not None
+                and outcome.card.verification.ok):
+            violations = check_protected_paths(
+                outcome.card.files_changed, protected_prefixes)
+            if violations:
+                outcome.card = None
+                outcome.escalated = True
+                outcome.error = (
+                    "escalation required — proposal targets protected "
+                    "paths: " + ", ".join(violations))
+                progress(outcome.error)
+        if retry_guard is not None and not outcome.cancelled:
+            if outcome.ok:
+                retry_guard.record_success(fault_key)
+            else:
+                retry_guard.record_failure(fault_key)
         if outcome.ok or outcome.cancelled:
             return outcome
         if outcome.card is not None:

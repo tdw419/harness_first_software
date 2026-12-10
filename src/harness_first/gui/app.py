@@ -36,6 +36,7 @@ from pathlib import Path
 
 from ..pipeline.acp import test_acp_connection
 from ..pipeline.corpus import mark_applied
+from ..pipeline.escalation import stage_ticket
 from ..pipeline.llm import LLMConfig, test_cli_connection, test_connection
 from ..pipeline.pipeline import PatchPipeline, PipelineError
 from ..pipeline.verifier import WorktreeVerifier
@@ -73,6 +74,7 @@ class HarnessGui:
         self._rag_cancel = threading.Event()
         self._events: queue.Queue = queue.Queue()
         self._card = None          # live, verified DiffCard — the only landable thing
+        self._last_outcome: DiagnosisOutcome | None = None  # last judged run (drives Stage ticket)
         self._closed = False
         self._after_jobs: set[str] = set()
         self._mounted_tabs: dict[str, dict] = {}   # tab organ registry
@@ -151,6 +153,10 @@ class HarnessGui:
         self.cancel_btn = ttk.Button(
             acts, text="Cancel", command=self._on_cancel, state="disabled")
         self.cancel_btn.pack(side="left")
+        self.ticket_btn = ttk.Button(
+            acts, text="Stage ticket", command=self._on_stage_ticket,
+            state="disabled")
+        self.ticket_btn.pack(side="left", padx=6)
 
         gate = ttk.LabelFrame(box, text="human gate — nothing lands without Apply")
         gate.grid(row=7, column=0, sticky="ew", pady=(6, 0))
@@ -1153,6 +1159,8 @@ class HarnessGui:
 
     def _handle_done(self, outcome: DiagnosisOutcome) -> None:
         self._corpus_ref = getattr(outcome, "corpus_ref", None)
+        self._last_outcome = outcome
+        self._ticket_state()
         if outcome.cancelled:
             self._set_status("cancelled — nothing judged, nothing landed")
             return
@@ -1195,6 +1203,53 @@ class HarnessGui:
         state = "normal" if self._card is not None else "disabled"
         self.apply_btn.config(state=state)
         self.discard_btn.config(state=state)
+
+    def _ticket_state(self) -> None:
+        """Stage ticket is enabled when the last run failed, was refused,
+        or locked out — i.e. exactly when escalation is the next move."""
+        o = self._last_outcome
+        state = "disabled"
+        if o is not None and not o.cancelled:
+            failed = bool(getattr(o, "escalated", False)) or bool(o.error)
+            failed = failed or (o.card is not None and not o.card.verification.ok)
+            state = "normal" if failed else "disabled"
+        self.ticket_btn.config(state=state)
+
+    def _on_stage_ticket(self) -> None:
+        o = self._last_outcome
+        if o is None:
+            self._set_status("nothing failed to escalate")
+            return
+        try:
+            repo = self._repo()
+        except ValueError as exc:
+            self._set_status(str(exc))
+            return
+        card = o.card
+        reason = o.error or "verification failed — escalation requested"
+        if getattr(o, "escalated", False) and o.error:
+            reason = o.error
+        failed_gate = "error"
+        proof = o.error or ""
+        files: list[str] = []
+        if card is not None:
+            failed_gate = card.verification.failed_gate or "unknown"
+            proof = card.verification.proof_summary()
+            files = list(card.files_changed)
+        tickets_dir = repo / ".factory" / "tickets"
+        if not (repo / ".factory").is_dir():
+            import tempfile
+            tickets_dir = Path(tempfile.mkdtemp(prefix="hfs-tickets-"))
+        try:
+            path = stage_ticket(
+                tickets_dir, symptom=o.symptom, failed_gate=failed_gate,
+                proof_summary=proof, files_changed=files, reason=reason)
+        except OSError as exc:
+            self._set_status(f"ticket write failed: {exc}")
+            return
+        o.ticket_path = str(path)
+        self._set_status(f"escalation ticket staged: {path}")
+        self._log_line(f"TICKET {path}")
 
     def _set_running(self, running: bool) -> None:
         state = "disabled" if running else "normal"
