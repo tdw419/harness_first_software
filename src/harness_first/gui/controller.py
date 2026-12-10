@@ -137,6 +137,9 @@ def diagnose_from_symptom(
     test_args: Sequence[str] | None = None,
     python: str = "",
     pass_display: bool = False,
+    runner: str = "pytest",
+    verify_cmd: str = "",
+    cargo_target_dir: str = "",
 ) -> DiagnosisOutcome:
     """Full LLM path: receipt -> prompt -> completion -> judge.
 
@@ -196,6 +199,9 @@ def diagnose_from_symptom(
             "python": python or None,
             "target_tests": tuple(test_args) if test_args else ("tests",),
             "pass_display": bool(pass_display),
+            "runner": runner or "pytest",
+            "verify_cmd": verify_cmd,
+            "cargo_target_dir": cargo_target_dir,
         }
         if cancel.is_set():
             outcome.cancelled = True
@@ -206,9 +212,9 @@ def diagnose_from_symptom(
             # must accept the workdir kwarg.
             with generator_workdir(outcome.repo) as gen_dir:
                 if complete_fn is None:
-                    runner = (complete_acp if transport == "acp"
-                              else complete_cli)
-                    raw = runner(cfg, prompt, gen_dir, cancel=cancel)
+                    stateful_runner = (complete_acp if transport == "acp"
+                                       else complete_cli)
+                    raw = stateful_runner(cfg, prompt, gen_dir, cancel=cancel)
                 else:
                     raw = fn(cfg, prompt, llm_key, workdir=gen_dir)
         else:
@@ -277,6 +283,9 @@ def diagnose_with_retry(
     test_args: Sequence[str] | None = None,
     python: str = "",
     pass_display: bool = False,
+    runner: str = "pytest",
+    verify_cmd: str = "",
+    cargo_target_dir: str = "",
     retry_guard: RetryGuard | None = None,
     protected_prefixes: Sequence[str] = (),
 ) -> DiagnosisOutcome:
@@ -317,7 +326,8 @@ def diagnose_with_retry(
             llm_config=llm_config, llm_key=llm_key, complete_fn=complete_fn,
             progress=progress, cancel=cancel, timeout_s=timeout_s,
             feedback=feedback, test_args=test_args, python=python,
-            pass_display=pass_display)
+            pass_display=pass_display, runner=runner,
+            verify_cmd=verify_cmd, cargo_target_dir=cargo_target_dir)
         outcome.attempts = attempt
         # protected-path confinement: a verified proposal targeting an
         # immutable prefix is refused before landing and flagged for
@@ -357,6 +367,9 @@ def diagnose_from_proposal(
     test_args: Sequence[str] | None = None,
     python: str = "",
     pass_display: bool = False,
+    runner: str = "pytest",
+    verify_cmd: str = "",
+    cargo_target_dir: str = "",
 ) -> DiagnosisOutcome:
     """Model-agnostic path: judge a pasted proposal directly."""
     progress = progress or (lambda _msg: None)
@@ -369,6 +382,9 @@ def diagnose_from_proposal(
         "python": python or None,
         "target_tests": tuple(test_args) if test_args else ("tests",),
         "pass_display": bool(pass_display),
+        "runner": runner or "pytest",
+        "verify_cmd": verify_cmd,
+        "cargo_target_dir": cargo_target_dir,
     }
     return _judge(outcome, proposal_text, progress, timeout_s)
 

@@ -41,7 +41,14 @@ class ProjectProfile:
     plugins_dir: str = ""
     launch_cmd: str = ""
     timeout_s: float = 120.0
-    connection: str = ""   # named connection in llm_settings.json ("").default
+    connection: str = ""   # named connection in llm_settings.json ("".default)
+    # r14 — pluggable verifier runner: "pytest" (default, AST scan on),
+    # "cargo" (cargo test), "custom" (verify_cmd argv, shlex-split,
+    # never a shell). cargo_target_dir forwards CARGO_TARGET_DIR and is
+    # added to Landlock's rw allowlist so gates share one build cache.
+    runner: str = "pytest"
+    verify_cmd: str = ""
+    cargo_target_dir: str = ""
 
     def expanded_repo(self) -> Path:
         return Path(os.path.expanduser(self.repo))
@@ -55,6 +62,9 @@ class ProjectProfile:
             "plugins_dir": self.plugins_dir, "launch_cmd": self.launch_cmd,
             "timeout_s": self.timeout_s,
             "connection": self.connection,
+            "runner": self.runner,
+            "verify_cmd": self.verify_cmd,
+            "cargo_target_dir": self.cargo_target_dir,
         }
 
     @classmethod
@@ -71,6 +81,9 @@ class ProjectProfile:
             launch_cmd=str(data.get("launch_cmd", "")).strip(),
             timeout_s=float(data.get("timeout_s") or 120.0),
             connection=str(data.get("connection", "")).strip(),
+            runner=str(data.get("runner", "")).strip() or "pytest",
+            verify_cmd=str(data.get("verify_cmd", "")).strip(),
+            cargo_target_dir=str(data.get("cargo_target_dir", "")).strip(),
         )
 
 

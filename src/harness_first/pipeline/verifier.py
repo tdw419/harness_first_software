@@ -10,12 +10,13 @@ security isolation — that's why the pytest subprocess additionally gets:
   HONESTLY as net_isolation in every result,
 - and the strict exit-code semantics gate:
 
-  Gate 1 (RED):    repro test only, pytest rc MUST be exactly 1.
-                   rc 0  = vacuous always-pass test  -> reject
-                   rc 5  = zero tests collected      -> NO EVIDENCE, reject
-                   rc 2  = collection error          -> reject
-  Gate 2 (GREEN):  patch applied on top, targeted pytest rc MUST be 0
-  Gate 3 (SUITE):  full regression suite rc MUST be 0
+The runner is pluggable (r14): `runner="pytest"` keeps the strict
+pytest exit-code gate below; `runner="cargo"` runs `cargo test`;
+`runner="custom"` runs a user-configured argv (`verify_cmd`,
+shlex-split — never a shell). Non-pytest runners relax Gate 1 from
+"rc EXACTLY 1" to "any non-zero, non-timeout rc" (cargo/other tools
+have their own exit-code vocabularies) while keeping rc 0 = vacuous
+repro and rc 0 at GREEN/SUITE.
 
 Teardown is guaranteed on all paths, and every run opens with a
 `git worktree prune` sweep so a prior SIGKILL's stale records can't
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -106,7 +108,16 @@ class WorktreeVerifier:
         memory_mb: int = 1024,
         log=None,
         pass_display: bool = False,
+        runner: str = "pytest",
+        verify_cmd: str = "",
+        cargo_target_dir: str = "",
     ):
+        if runner not in ("pytest", "cargo", "custom"):
+            raise ValueError(
+                f"unknown runner {runner!r} — expected pytest/cargo/custom")
+        if runner == "custom" and not verify_cmd.strip():
+            raise ValueError(
+                "runner='custom' requires a non-empty verify_cmd")
         self.repo = Path(repo_path).resolve()
         self.python = python or self._autodetect_python()
         self.target_tests = target_tests
@@ -114,6 +125,9 @@ class WorktreeVerifier:
         self.memory_mb = memory_mb
         self.log = log
         self.pass_display = pass_display
+        self.runner = runner
+        self.verify_cmd = verify_cmd
+        self.cargo_target_dir = cargo_target_dir
         self.net_level = probe(allow_net=False)
         self.net_isolation = _net_isolation_label(self.net_level)
 
@@ -170,17 +184,28 @@ class WorktreeVerifier:
         (wt / repro_rel).write_text(proposal.test_code, encoding="utf-8")
         repro_only = (repro_rel,)
 
-        # Gate 1 — RED: repro alone, rc must be EXACTLY 1.
+        # Gate 1 — RED: repro alone. pytest runner demands rc EXACTLY 1;
+        # cargo/custom runners accept any non-zero non-timeout rc (each
+        # tool has its own failure vocabulary) — but rc 0 is ALWAYS a
+        # vacuous repro and a timeout proves nothing.
         rc, tail = self._pytest(wt, repro_only)
         rc_key = rc if rc is not None else -1
-        red_detail = {
-            0: "test passed on HEAD — vacuous repro (no defect reproduced)",
-            2: "collection/runtime error — not a red assertion failure",
-            4: "pytest usage error",
-            5: "no tests collected — NO EVIDENCE, not RED",
-            -1: "pytest timed out",
-        }.get(rc_key, "")
-        passed = rc == 1
+        if self.runner == "pytest":
+            red_detail = {
+                0: "test passed on HEAD — vacuous repro (no defect reproduced)",
+                2: "collection/runtime error — not a red assertion failure",
+                4: "pytest usage error",
+                5: "no tests collected — NO EVIDENCE, not RED",
+                -1: "pytest timed out",
+            }.get(rc_key, "")
+            passed = rc == 1
+        else:
+            red_detail = {
+                0: "runner exited 0 on HEAD — vacuous repro (no defect "
+                   "reproduced)",
+                -1: f"runner exceeded {self.timeout_s}s timeout",
+            }.get(rc_key, "")
+            passed = rc is not None and rc != 0
         result.gates.append(GateResult(
             gate="red", passed=passed, rc=rc, output_tail=tail[-2000:],
             detail=red_detail or ("repro failed on HEAD" if passed else "unexpected rc"),
@@ -235,18 +260,42 @@ class WorktreeVerifier:
         return apply_patch(wt, diff)
 
     def _pytest(self, wt: Path, targets: tuple[str, ...]) -> tuple[int | None, str]:
-        cmd = [self.python, "-m", "pytest", "-x", "-q", *targets]
-        tmp_home = tempfile.mkdtemp(prefix="hfs_home_")
+        """Run ONE verification gate (legacy name kept — callers and the
+        existing spies pin it). The command dispatches on `self.runner`:
+        pytest (default), cargo, or a custom shlex-split argv."""
+        argv, env, rw = self._gate_spec(wt, targets)
         # landlock: kernel-enforced FS confinement — the whole host is
-        # read-only except the worktree, the tmp home, and (for display
-        # passthrough) the X11 sockets; TCP connect/bind is denied.
-        # scopes off when X11 is passed: X can ride abstract sockets.
+        # read-only except the allowlisted rw paths; TCP connect/bind is
+        # denied. scopes off when X11 is passed: X can ride abstract
+        # sockets.
+        argv = wrap_cmd(self.net_level, argv, allow_net=False,
+                        ro_paths=["/"], rw_paths=rw,
+                        scopes=not self.pass_display)
+        try:
+            proc = subprocess.run(
+                argv, cwd=str(wt), env=env, capture_output=True,
+                text=True, timeout=self.timeout_s,
+            )
+            return proc.returncode, proc.stdout + proc.stderr
+        except subprocess.TimeoutExpired:
+            return None, f"runner exceeded {self.timeout_s}s timeout"
+
+    def _gate_spec(
+        self, wt: Path, targets: tuple[str, ...],
+    ) -> tuple[list[str], dict[str, str], list[str]]:
+        """Build (argv, env, landlock rw paths) for one gate WITHOUT
+        running it — inspection-friendly for tests. The returned argv is
+        pre-wrap (wrap_cmd is applied by the caller)."""
+        argv = self._runner_argv(targets)
+        tmp_home = tempfile.mkdtemp(prefix="hfs_home_")
         rw = [str(wt), tmp_home]
         if self.pass_display:
             rw.append("/tmp/.X11-unix")
-        cmd = wrap_cmd(self.net_level, cmd, allow_net=False,
-                       ro_paths=["/"], rw_paths=rw,
-                       scopes=not self.pass_display)
+        is_cargo = self.runner == "cargo"
+        if is_cargo and self.cargo_target_dir:
+            # shared build cache must be writable under confinement or
+            # every gate recompiles the world (and then fails)
+            rw.append(self.cargo_target_dir)
         env = {  # ALLOWLIST — never inherit the host environment
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": tmp_home,
@@ -261,6 +310,8 @@ class WorktreeVerifier:
                    else [])
             ),
         }
+        if is_cargo and self.cargo_target_dir:
+            env["CARGO_TARGET_DIR"] = self.cargo_target_dir
         if self.pass_display:
             # GUI projects (Tk/Qt conftests) need an X server; still
             # deny-by-default — only these two, never the whole env
@@ -268,14 +319,19 @@ class WorktreeVerifier:
                 val = os.environ.get(var)
                 if val:
                     env[var] = val
-        try:
-            proc = subprocess.run(
-                cmd, cwd=str(wt), env=env, capture_output=True,
-                text=True, timeout=self.timeout_s,
-            )
-            return proc.returncode, proc.stdout + proc.stderr
-        except subprocess.TimeoutExpired:
-            return None, f"pytest exceeded {self.timeout_s}s timeout"
+        return argv, env, rw
+
+    def _runner_argv(self, targets: tuple[str, ...]) -> list[str]:
+        """One gate's argv per runner. Non-pytest runners ignore the
+        per-gate targets: the repro lives in the worktree and the
+        configured command (or `cargo test`) judges the whole tree."""
+        if self.runner == "custom":
+            return shlex.split(self.verify_cmd)
+        if self.runner == "cargo":
+            if self.verify_cmd.strip():
+                return shlex.split(self.verify_cmd)
+            return ["cargo", "test", *self.target_tests]
+        return [self.python, "-m", "pytest", "-x", "-q", *targets]
 
     def _teardown(self, wt: Path) -> None:
         subprocess.run(

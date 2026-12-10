@@ -632,6 +632,9 @@ class HarnessGui:
         self.pf_timeout_var = tk.StringVar(value="120")
         self.pf_conn_var = tk.StringVar(value="")
         self.pf_display_var = tk.BooleanVar(value=False)
+        self.pf_runner_var = tk.StringVar(value="pytest")
+        self.pf_verify_var = tk.StringVar()
+        self.pf_cargo_var = tk.StringVar()
         rows = [
             ("name:", self.pf_name_var),
             ("repo path:", self.pf_repo_var),
@@ -640,22 +643,31 @@ class HarnessGui:
             ("python ('' = <repo>/.venv/bin/python):", self.pf_python_var),
             ("launch command:", self.pf_launch_var),
             ("per-gate timeout (seconds):", self.pf_timeout_var),
+            ("verify command (custom runner argv):", self.pf_verify_var),
+            ("shared CARGO_TARGET_DIR (cargo runner):", self.pf_cargo_var),
         ]
         for i, (label, var) in enumerate(rows):
             ttk.Label(form, text=label).grid(row=i, column=0, sticky="w",
                                              pady=2)
             ttk.Entry(form, textvariable=var, width=60).grid(
                 row=i, column=1, sticky="ew", padx=6)
+        ttk.Label(form, text="verifier runner:").grid(
+            row=len(rows), column=0, sticky="w", pady=2)
+        ttk.Combobox(
+            form, textvariable=self.pf_runner_var,
+            values=["pytest", "cargo", "custom"], state="readonly",
+            width=12).grid(row=len(rows), column=1, sticky="w", padx=6)
+        extra_row = len(rows) + 1
         ttk.Checkbutton(
             form, text="pass DISPLAY into gated tests (GUI projects)",
-            variable=self.pf_display_var).grid(row=len(rows), columnspan=2,
+            variable=self.pf_display_var).grid(row=extra_row, columnspan=2,
                                                sticky="w", pady=2)
         ttk.Label(form, text="bound connection ('' = default):").grid(
-            row=len(rows) + 1, column=0, sticky="w", pady=2)
+            row=extra_row + 1, column=0, sticky="w", pady=2)
         self.pf_conn_combo = ttk.Combobox(
             form, textvariable=self.pf_conn_var, values=[""],
             state="readonly", width=28)
-        self.pf_conn_combo.grid(row=len(rows) + 1, column=1, sticky="w",
+        self.pf_conn_combo.grid(row=extra_row + 1, column=1, sticky="w",
                                 padx=6)
         form.columnconfigure(1, weight=1)
 
@@ -965,6 +977,9 @@ class HarnessGui:
         self.pf_display_var.set(p.pass_display)
         self.pf_timeout_var.set(str(int(p.timeout_s)))
         self.pf_conn_var.set(p.connection)
+        self.pf_runner_var.set(p.runner)
+        self.pf_verify_var.set(p.verify_cmd)
+        self.pf_cargo_var.set(p.cargo_target_dir)
 
     def _profile_from_form(self) -> ProjectProfile | None:
         name = self.pf_name_var.get().strip()
@@ -986,6 +1001,9 @@ class HarnessGui:
             launch_cmd=self.pf_launch_var.get().strip(),
             timeout_s=timeout_s,
             connection=self.pf_conn_var.get().strip(),
+            runner=self.pf_runner_var.get().strip() or "pytest",
+            verify_cmd=self.pf_verify_var.get().strip(),
+            cargo_target_dir=self.pf_cargo_var.get().strip(),
         )
 
     def _on_profile_save(self) -> None:
@@ -1314,7 +1332,9 @@ class HarnessGui:
             return {}
         return {"test_args": list(p.test_args) or None,
                 "python": p.python, "pass_display": p.pass_display,
-                "timeout_s": p.timeout_s}
+                "timeout_s": p.timeout_s,
+                "runner": p.runner, "verify_cmd": p.verify_cmd,
+                "cargo_target_dir": p.cargo_target_dir}
 
     def _on_diagnose(self) -> None:
         try:

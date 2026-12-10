@@ -82,8 +82,11 @@ def test_tick_lock_held_refuses_then_release_allows(repo, verifier):
             capture_output=True, text=True).stdout.strip()
         assert head_after == head_before
         assert (repo / "calc.py").read_bytes() == calc_before
+        # tracked tree byte-identical — .factory/ is the coordination
+        # file itself, everything git tracks is untouched
         status = subprocess.run(
-            ["git", "-C", str(repo), "status", "--porcelain"],
+            ["git", "-C", str(repo), "status", "--porcelain",
+             "--untracked-files=no"],
             capture_output=True, text=True).stdout
         assert status.strip() == ""
     finally:

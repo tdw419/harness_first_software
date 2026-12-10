@@ -17,6 +17,7 @@ half-landed.
 """
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -97,12 +98,18 @@ class PatchPipeline:
             proposal = parse_solution(proposal_text)
         else:
             proposal = proposal_text
-        violations = scan_test_code(proposal.test_code)
-        if violations:
-            raise ProposalFormatError(
-                "repro test rejected (reward-hacking scan): "
-                + "; ".join(str(v) for v in violations)
-            )
+        if self.verifier.runner == "pytest":
+            # Python-only reward-hacking AST scan. Non-pytest runners
+            # (cargo/custom) carry Rust/shell/other repro blocks that a
+            # Python ast.parse would reject as SyntaxError — the gates
+            # themselves still judge them, so nothing bypasses the RED
+            # proof; the AST ban is a pytest-runner invariant.
+            violations = scan_test_code(proposal.test_code)
+            if violations:
+                raise ProposalFormatError(
+                    "repro test rejected (reward-hacking scan): "
+                    + "; ".join(str(v) for v in violations)
+                )
         verification = self.verifier.verify(proposal)
         card = DiffCard(
             proposal=proposal,
@@ -123,6 +130,7 @@ class PatchPipeline:
     # -- the human gate ---------------------------------------------------------
 
     def apply(self, card: DiffCard, message: str = "patch") -> ApplyResult:
+        self._check_tick_lock()
         if not card.verification.ok:
             raise PipelineError(
                 f"refusing to apply: verification failed at gate "
@@ -131,6 +139,31 @@ class PatchPipeline:
         if card.scope is Scope.PLUGIN:
             return self._apply_plugin(card)
         return self._apply_core(card, message)
+
+    def _check_tick_lock(self) -> None:
+        """Refuse to land while a software_factory tick holds the repo's
+        `.factory/tick.lock` flock — Apply's `git add -A`/commit would
+        otherwise race the tick's own staging. Non-blocking probe: an
+        uncontended lock (or no lock file at all) applies normally."""
+        lock = self.repo / ".factory" / "tick.lock"
+        if not lock.exists():
+            return
+        try:
+            import fcntl
+        except ImportError:   # non-POSIX: no flock coordination available
+            return
+        fd = os.open(str(lock), os.O_RDWR)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise PipelineError(
+                    "refusing to apply: .factory/tick.lock is held by an "
+                    "active software_factory tick"
+                )
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
 
     def discard(self, card: DiffCard) -> None:
         if self.log is not None:
