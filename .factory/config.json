@@ -1,0 +1,39 @@
+{
+  "lane": "harness_first",
+  "operator": "operator",
+  "auto_adjudicate": {
+    "enabled": false
+  },
+  "builder": {
+    "adapter": "shell",
+    "cmd": "hermes chat --query-file {prompt} --oneshot --in {repo} --yolo",
+    "timeout_s": 1500
+  },
+  "verify": {
+    "cmd": "uv run pytest -q",
+    "timeout_s": 170,
+    "required": true
+  },
+  "digest": {
+    "churn_allowlist": [
+      ".factory/decision_log.jsonl",
+      ".factory/state.json",
+      ".factory/runs/",
+      ".factory/asks/",
+      ".factory/pending_gate.json",
+      ".factory/tick.lock"
+    ],
+    "ladder": {
+      "path": "",
+      "line_prefix": "- Rung"
+    },
+    "watch_paths": [
+      "."
+    ]
+  },
+  "observer": {
+    "stale_secs": 5400,
+    "watch_rules": []
+  },
+  "kernel_paths": []
+}
