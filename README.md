@@ -298,11 +298,20 @@ transport, judged by the same three gates. Prompts travel inside the
 `session/prompt` JSON (never as a `{prompt}` argv token), unsupported
 agent-to-client requests are denied (never deadlock), and cooperative
 Cancel plus the per-gate timeout kill the subprocess, not just the
-wait. **Test** is a zero-token executable-resolution probe; settings
-persist `kind: "acp"` and named connections with it, fully
-backward-compatible with existing `http`/`cli` files. Wire conformance
-is verified against a local stdlib mock ACP server (no tokens, no
-network); live third-party ACP sessions are exercised by the operator.
+wait. **Test** is a zero-token probe that both resolves the executable
+and — by default — speaks a real `initialize` JSON-RPC 2.0 handshake to
+the server (`probe_acp_handshake`), reporting the negotiated
+`protocolVersion` and `agentInfo`; `handshake=False` keeps the instant
+PATH-only check. The probe never sends `session/prompt` (zero API
+tokens) and always kills + reaps the child. Settings persist
+`kind: "acp"` and named connections with it, fully backward-compatible
+with existing `http`/`cli` files. Wire conformance is verified against
+local stdlib mock ACP servers (no tokens, no network) across distinct
+failure shapes — plain-text stdout, immediate non-zero exit, stalled
+server, missing `protocolVersion`, string `protocolVersion`, and
+notification interleaving during `initialize` — plus a live gate
+against any locally installed ACP binary that skips cleanly when none
+is present.
 
 ### Named connections + Projects tab
 

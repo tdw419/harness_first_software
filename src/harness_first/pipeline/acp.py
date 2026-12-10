@@ -219,9 +219,63 @@ def complete_acp(config, prompt: str, workdir, cancel=None,
             _shutdown(proc)
 
 
-def test_acp_connection(command: str) -> tuple[bool, str]:
+def probe_acp_handshake(command: str, timeout_s: float = 8.0) -> tuple[bool, str]:
+    """Zero-token ACP `initialize` handshake probe: resolve the
+    executable, spawn it, speak JSON-RPC 2.0 `initialize`, validate the
+    response, and kill + reap the child in `finally:` so nothing leaks.
+    NEVER sends session/prompt — no API tokens are spent. Returns
+    (ok, detail) with the negotiated protocolVersion / agentInfo or a
+    structured diagnostic naming the failure."""
+    if not command.strip():
+        return False, "no command configured"
+    try:
+        argv = shlex.split(command)
+    except ValueError as exc:
+        return False, f"bad command template: {exc}"
+    if not argv:
+        return False, "empty command template"
+    resolved = _resolve_executable(argv[0])
+    if resolved is None:
+        return False, f"{argv[0]}: not found on PATH or well-known locations"
+    argv[0] = resolved
+    name = argv[0]
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
+                                errors="replace") as err_f:
+        try:
+            proc = subprocess.Popen(
+                argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=err_f, text=True, bufsize=1)
+        except OSError as exc:
+            return False, f"{name}: could not spawn ACP server: {exc}"
+        try:
+            deadline = time.monotonic() + timeout_s
+            _send(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                         "params": {"protocolVersion": ACP_PROTOCOL_VERSION,
+                                    "clientCapabilities": {}}})
+            result = _wait_result(proc, 1, name, "initialize", deadline,
+                                  err_f, timeout_s=timeout_s)
+        except LLMError as exc:
+            return False, f"{name}: ACP initialize handshake failed: {exc}"
+        finally:
+            _shutdown(proc)
+    if not isinstance(result.get("protocolVersion"), (int, str)):
+        return False, (f"{name}: ACP initialize handshake failed: "
+                       f"response missing protocolVersion")
+    detail = f"ACP initialize handshake ok: protocolVersion={result['protocolVersion']}"
+    agent = result.get("agentInfo")
+    if isinstance(agent, dict) and agent.get("name"):
+        detail += f", agent={agent['name']}"
+        if agent.get("version"):
+            detail += f" v{agent['version']}"
+    return True, detail
+
+
+def test_acp_connection(command: str, *, handshake: bool = True,
+                        timeout_s: float = 8.0) -> tuple[bool, str]:
     """Zero-token probe for ACP generators: resolve the executable on
-    PATH / discovery dirs. No process spawn, no tokens, no model call."""
+    PATH / discovery dirs AND (default) verify the live `initialize`
+    JSON-RPC 2.0 handshake. handshake=False keeps the instant offline
+    PATH-only check. No tokens either way."""
     if not command.strip():
         return False, "no command configured"
     try:
@@ -233,4 +287,10 @@ def test_acp_connection(command: str) -> tuple[bool, str]:
     path = _resolve_executable(argv[0])
     if path is None:
         return False, f"{argv[0]}: not found on PATH or well-known locations"
-    return True, f"{argv[0]} available ({path})"
+    base = f"{argv[0]} available ({path})"
+    if not handshake:
+        return True, f"{base} (handshake skipped)"
+    ok, detail = probe_acp_handshake(command, timeout_s=timeout_s)
+    if ok:
+        return True, f"{base} — {detail}"
+    return False, f"{base}, but {detail}"
