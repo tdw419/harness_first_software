@@ -188,15 +188,15 @@
       "difficulty": "medium"
     },
     "r14": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Pluggable Verifier Runner (pytest/cargo/custom) and .factory/tick.lock Apply Guard",
       "ticket": ".factory/tickets/r14_pluggable_runner_tick_lock.md",
       "receipt": ".factory/receipts/r14_pluggable_runner_tick_lock.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T17:18:39.053461+00:00",
       "claimed_at": "2026-12-10T18:01:20+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T18:22:30+00:00",
+      "commit": "9327cde",
       "files": [
         "src/harness_first/pipeline/verifier.py",
         "src/harness_first/pipeline/pipeline.py",
@@ -209,7 +209,9 @@
       "difficulty": "medium"
     }
   },
-  "infra_notes": [],
+  "infra_notes": [
+    "r14: pluggable runner (pytest/cargo/custom) + tick.lock Apply guard LANDED at 9327cde (415 passed; live Rust workspace end-to-end still unproven \u2014 see receipt)"
+  ],
   "rules": [
     "one ticket at a time; claim by setting claimed_by + updating queue_state.json in the same commit as the work",
     "RED-first gates: the negative leg must be shown RED before the fix is trusted",
