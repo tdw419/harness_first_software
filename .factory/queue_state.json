@@ -118,13 +118,13 @@
       "difficulty": "mechanical"
     },
     "r10": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Rule Memory UI in Diagnose Tab (Prior-Failures Panel + Record Discard)",
       "ticket": ".factory/tickets/r10_gui_memory_ui.md",
       "receipt": ".factory/receipts/r10_gui_memory_ui.md",
-      "claimed_by": null,
+      "claimed_by": "hermes-glm",
       "opened": "2026-12-10T16:05:13.704300+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T16:06:18+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
@@ -194,8 +194,8 @@
     "receipt per ticket; the receipt states what PASS does NOT prove; every command fence outside the repository root begins with an explicit `cd <path>`",
     "dependency pins frozen unless a ticket explicitly upgrades them with a receipt",
     "PRE-EXISTING FAILURES: isolate and enumerate them in a dedicated, named baseline before evaluating new gates; exclude each by name so every gate measures only this rung's changes",
-    "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) — a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
-    "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed — additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
+    "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) \u2014 a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
+    "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed \u2014 additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
     "COMMIT PER SUB-STEP: commit each finished sub-step as it completes (work + queue/log updates together) so any cap or stall loses at most the current sub-step; keep the tree clean between logical units",
     "GATE TIMEOUTS: every gate command runs under an explicit timeout below the scheduler's kill threshold; a suite that genuinely needs longer runs backgrounded with a polled log file",
     "COMMIT SCOPE: enumerate exact paths per commit; stage strictly by explicit filename; out-of-scope dirty files only in a separate commit naming provenance",
