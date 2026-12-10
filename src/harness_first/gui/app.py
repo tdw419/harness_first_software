@@ -36,8 +36,10 @@ from tkinter import filedialog, scrolledtext, simpledialog, ttk
 from pathlib import Path
 
 from ..pipeline.acp import test_acp_connection
-from ..pipeline.corpus import mark_applied
+from ..pipeline.corpus import corpus_paths, mark_applied
 from ..pipeline.escalation import stage_ticket
+from ..pipeline.export_corpus import (DPO_NAME, export_dataset, SFT_NAME,
+                                      SUMMARY_NAME)
 from ..pipeline.llm import LLMConfig, test_cli_connection, test_connection
 from ..pipeline import memory as memory_mod
 from ..pipeline.pipeline import PatchPipeline, PipelineError
@@ -115,6 +117,7 @@ class HarnessGui:
         self._build_connection_tab()
         self._build_projects_tab()
         self._build_organ_panel()
+        self._build_export_panel()
         self._build_rag_tab()
         self._load_settings_into_widgets()
         self._set_llm_banner()
@@ -858,6 +861,86 @@ class HarnessGui:
         self._set_organ_status(
             f"organ[{key}]: unmounted — widgets destroyed")
 
+    # -- projects tab: training corpus export (r12) --------------------------------
+    #
+    # One-click distillation export over pipeline.export_corpus: the
+    # heavy work (corpus parse + dedup + redaction audit) runs on the
+    # background worker thread; the mainloop only drains the queue.
+
+    def _build_export_panel(self) -> None:
+        acc, rej = corpus_paths()
+        panel = ttk.LabelFrame(self.tab_projects,
+                               text="training corpus export")
+        panel.pack(fill="x", padx=12, pady=(0, 12))
+
+        ttk.Label(panel, foreground="#555", text=(
+            f"corpus: {acc} + {rej}")).pack(
+            anchor="w", padx=6, pady=(4, 0))
+
+        row = ttk.Frame(panel)
+        row.pack(fill="x", padx=6, pady=4)
+        ttk.Label(row, text="output dir:").pack(side="left")
+        self.export_out_var = tk.StringVar(value="")
+        ttk.Entry(row, textvariable=self.export_out_var,
+                  width=44).pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Button(row, text="Browse…",
+                   command=self._on_export_browse).pack(side="left")
+
+        self.export_applied_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            panel, text="applied only (restrict SFT to human-applied records)",
+            variable=self.export_applied_var).pack(anchor="w", padx=6)
+
+        btns = ttk.Frame(panel)
+        btns.pack(fill="x", padx=6, pady=(2, 2))
+        self.export_btn = ttk.Button(btns, text="Export SFT/DPO",
+                                     command=self._on_export_corpus)
+        self.export_btn.pack(side="left")
+
+        self.export_summary_var = tk.StringVar(value="export: no runs yet")
+        ttk.Label(panel, foreground="#555", justify="left",
+                  textvariable=self.export_summary_var).pack(
+            anchor="w", padx=6, pady=(0, 6))
+
+    def _on_export_browse(self) -> None:
+        path = filedialog.askdirectory(parent=self.root)
+        if path:
+            self.export_out_var.set(path)
+
+    def _on_export_corpus(self) -> None:
+        out_dir = self.export_out_var.get().strip()
+        if not out_dir:
+            self._set_status("export: set an output directory first")
+            return
+        accepted, rejected = corpus_paths()
+        applied_only = bool(self.export_applied_var.get())
+        self._export_out_dir = out_dir
+
+        def job():
+            try:
+                summary = export_dataset(accepted, rejected, out_dir,
+                                         applied_only=applied_only)
+                self._events.put(("exported", summary))
+            except OSError as exc:
+                self._events.put(("crash", f"export failed: {exc}"))
+
+        self._run_worker(job)
+
+    def _handle_exported(self, summary) -> None:
+        out_dir = getattr(self, "_export_out_dir", "")
+        files = f"{SFT_NAME} {DPO_NAME} {SUMMARY_NAME} (chmod 0600)"
+        self.export_summary_var.set(
+            f"sft_records={summary.sft_records} "
+            f"dpo_pairs={summary.dpo_pairs} "
+            f"scrubbed_count={summary.scrubbed_count} "
+            f"parse_warnings={summary.parse_warnings} "
+            f"-> {out_dir} [{files}]")
+        self._set_status(
+            f"exported corpus -> {out_dir}: sft_records="
+            f"{summary.sft_records} dpo_pairs={summary.dpo_pairs} "
+            f"scrubbed_count={summary.scrubbed_count}")
+        self._log_line(f"EXPORT {out_dir}")
+
     def _refresh_profiles(self) -> None:
         self._profiles = self.projects_store.load()
         self.projects_list.delete(0, "end")
@@ -1452,6 +1535,8 @@ class HarnessGui:
                 self._set_running(False)
             elif kind == "applied":
                 self._handle_applied(payload)
+            elif kind == "exported":
+                self._handle_exported(payload)
             elif kind == "tested":
                 ok, detail = payload
                 self._set_status(

@@ -417,6 +417,15 @@ prompts embed scoped repo source, so the split stays private like the
 corpus itself. `--applied-only` restricts the SFT split to patches you
 actually applied.
 
+Prefer not to touch the terminal? The GUI's Projects tab has a
+**training corpus export** panel: it shows the live corpus paths, takes
+an output directory (with a Browse picker), an `applied only` checkbox,
+and an **Export SFT/DPO** button. The export runs on the GUI's
+background worker thread (the mainloop stays responsive) and reports
+`sft_records` / `dpo_pairs` / `scrubbed_count` / `parse_warnings` plus
+the `0600` output paths inline when it finishes — the exact dataset the
+CLI above produces.
+
 ## Feedback layer: local rule memory (FTS5)
 
 Gate rejections and human discards are also written to a queryable
