@@ -209,15 +209,15 @@
    "difficulty": "medium"
   },
   "r15": {
-   "status": "IN_PROGRESS",
+   "status": "LANDED",
    "title": "Factory Tab Organ (.factory/ Inspector, Human Promotion Authority, Optional Tick Runner)",
    "ticket": ".factory/tickets/r15_factory_tab_organ.md",
    "receipt": ".factory/receipts/r15_factory_tab_organ.md",
    "claimed_by": "hermes-glm",
    "opened": "2026-12-10T23:18:22.935728+00:00",
    "claimed_at": "2026-12-10T23:20:16.089029+00:00",
-   "landed_at": null,
-   "commit": null,
+   "landed_at": "2026-12-10T23:32:45.041945+00:00",
+   "commit": "9898c6072647492e03913f49015996a2fdcfed3c",
    "files": [
     "src/harness_first/gui/factory_tab.py",
     "src/harness_first/gui/app.py",
