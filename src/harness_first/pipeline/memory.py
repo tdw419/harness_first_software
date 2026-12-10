@@ -105,6 +105,18 @@ class RuleMemoryStore:
         except Exception:  # noqa: BLE001 — best-effort by contract
             return False
 
+    def count(self) -> int:
+        """Total lessons stored. 0 when disabled or before the db
+        exists — counting must never create the database."""
+        if self.disabled or not self.path.exists():
+            return 0
+        try:
+            db = self._connect()
+            row = db.execute("SELECT count(*) FROM lessons").fetchone()
+            return int(row[0]) if row else 0
+        except Exception:  # noqa: BLE001 — best-effort by contract
+            return 0
+
     def search(self, query: str, limit: int = 3) -> list[dict]:
         """Top-K lessons ranked by FTS5 bm25. Empty on disable, empty
         query, or any error — lookups must never break a diagnose."""

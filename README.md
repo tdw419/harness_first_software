@@ -430,6 +430,12 @@ Redirect with `HFS_MEMORY_PATH`, disable entirely with `HFS_MEMORY=0`
 (best-effort by contract: memory errors never break judging).
 `controller.record_discard(...)` records a human Discard reason as a
 rule so the same mistake is warned about before the next generator run.
+The Diagnose tab surfaces this directly: a **prior failures (FTS5
+memory)** panel shows the lesson count (or `memory: off`), a
+**Check memory** button previews the top lessons matching the typed
+symptom, and an optional discard-reason field on the human gate is
+recorded via `record_discard` when you click **Discard** — the preview
+refreshes automatically after every diagnose run.
 
 ## Retry loop: execution feedback inside the harness
 

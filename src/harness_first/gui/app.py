@@ -38,6 +38,7 @@ from ..pipeline.acp import test_acp_connection
 from ..pipeline.corpus import mark_applied
 from ..pipeline.escalation import stage_ticket
 from ..pipeline.llm import LLMConfig, test_cli_connection, test_connection
+from ..pipeline import memory as memory_mod
 from ..pipeline.pipeline import PatchPipeline, PipelineError
 from ..pipeline.verifier import WorktreeVerifier
 from . import controller
@@ -171,13 +172,15 @@ class HarnessGui:
             gate, text="Discard", command=self._on_discard, state="disabled")
         self.discard_btn.pack(side="left")
 
-        ttk.Label(box, text="gate proof:").grid(row=8, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(box, text="gate proof:").grid(row=9, column=0, sticky="w", pady=(8, 0))
         self.proof = scrolledtext.ScrolledText(box, height=6, state="disabled")
-        self.proof.grid(row=9, column=0, sticky="nsew")
+        self.proof.grid(row=10, column=0, sticky="nsew")
 
-        ttk.Label(box, text="patch preview:").grid(row=10, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(box, text="patch preview:").grid(row=11, column=0, sticky="w", pady=(8, 0))
         self.diff = scrolledtext.ScrolledText(box, height=7, state="disabled")
-        self.diff.grid(row=11, column=0, sticky="nsew")
+        self.diff.grid(row=12, column=0, sticky="nsew")
+
+        self._build_memory_section(box, gate_row=8)
 
         self.status_var = tk.StringVar(value="ready")
         ttk.Label(root, textvariable=self.status_var,
@@ -189,8 +192,63 @@ class HarnessGui:
 
         box.columnconfigure(0, weight=1)
         box.rowconfigure(1, weight=1)
-        box.rowconfigure(9, weight=1)
-        box.rowconfigure(11, weight=2)
+        box.rowconfigure(10, weight=1)
+        box.rowconfigure(12, weight=2)
+
+    def _build_memory_section(self, box, gate_row: int) -> None:
+        """r10 — prior-failures (FTS5 rule memory) panel. Read-only,
+        best-effort: the local FTS5 lookup is a sub-millisecond SQLite
+        query, so the refresh runs inline and never blocks on I/O."""
+        mem = ttk.LabelFrame(box, text="prior failures (FTS5 memory)")
+        mem.grid(row=gate_row, column=0, sticky="ew", pady=(6, 0))
+        self.memory_status_var = tk.StringVar(value=self._memory_status_text())
+        ttk.Label(mem, textvariable=self.memory_status_var,
+                  foreground="#555").pack(side="left", padx=4)
+        self.memory_check_btn = ttk.Button(
+            mem, text="Check memory", command=self._on_check_memory)
+        self.memory_check_btn.pack(side="left", padx=4)
+        ttk.Label(mem, text="discard reason:").pack(side="left", padx=(10, 0))
+        self.discard_reason_var = tk.StringVar()
+        ttk.Entry(mem, textvariable=self.discard_reason_var, width=32).pack(
+            side="left", padx=4)
+        self.memory_preview = scrolledtext.ScrolledText(
+            mem, height=3, state="disabled")
+        self.memory_preview.pack(fill="x", padx=4, pady=(2, 4))
+        self._memory_hits: list[dict] = []
+
+    def _memory_status_text(self) -> str:
+        if not memory_mod.enabled():
+            return "memory: off"
+        try:
+            n = memory_mod.RuleMemoryStore().count()
+        except Exception:  # noqa: BLE001 — memory must never break the UI
+            n = 0
+        return f"memory: on ({n} lessons)"
+
+    def _on_check_memory(self) -> None:
+        self._refresh_memory_preview()
+
+    def _refresh_memory_preview(self) -> None:
+        """Refresh the status badge and the matching-lesson preview from
+        the current symptom text. Best-effort end to end."""
+        self.memory_status_var.set(self._memory_status_text())
+        if not memory_mod.enabled():
+            self._memory_hits = []
+            self._set_text(self.memory_preview,
+                           "memory is off (HFS_MEMORY=0) — nothing recorded")
+            return
+        query = self.symptom.get("1.0", "end").strip()
+        try:
+            hits = memory_mod.RuleMemoryStore().search(query, limit=3)
+        except Exception:  # noqa: BLE001 — memory must never break the UI
+            hits = []
+        self._memory_hits = hits
+        if not hits:
+            self._set_text(self.memory_preview, "no matching prior failures")
+            return
+        lines = [f"- [{h['source']}|gate={h['failed_gate']}] {h['lesson']}"
+                 for h in hits]
+        self._set_text(self.memory_preview, "\n".join(lines))
 
     # -- tab 2: connection -------------------------------------------------------
 
@@ -1064,11 +1122,37 @@ class HarnessGui:
         self._run_worker(job)
 
     def _on_discard(self) -> None:
+        card = self._card
+        reason = self.discard_reason_var.get().strip()
         self._card = None
         self._gate_state()
         self._set_text(self.proof, "")
         self._set_text(self.diff, "")
         self._set_status("card discarded — nothing was ever landed")
+        if card is not None:
+            self._record_discard_lesson(reason)
+        self._refresh_memory_preview()
+
+    def _record_discard_lesson(self, reason: str) -> None:
+        """Record a human discard lesson into rule memory (r10). The
+        operator's reason wins; a verified-but-discarded card always
+        leaves a note so the next diagnose of this symptom is warned.
+        Best-effort — memory errors never break Discard."""
+        try:
+            if not memory_mod.enabled():
+                return
+            if not reason:
+                reason = "discarded by operator after verification"
+            symptom = self.symptom.get("1.0", "end").strip()
+            suspects = [m.strip() for m in self.modules_var.get().split(",")
+                        if m.strip()]
+            repo_name = Path(self.repo_var.get().strip()).name
+            controller.record_discard(symptom, suspects, reason,
+                                      repo_name=repo_name)
+            self.discard_reason_var.set("")
+            self._log_line("memory: discard lesson recorded")
+        except Exception:  # noqa: BLE001 — memory must never break Discard
+            pass
 
     # -- event loop drain ----------------------------------------------------------
 
@@ -1231,6 +1315,7 @@ class HarnessGui:
                 f"verification FAILED at '{card.verification.failed_gate}' — "
                 "review the proof pane")
         self._gate_state()
+        self._refresh_memory_preview()  # r10: prior failures after each run
 
     def _handle_applied(self, result) -> None:
         if self._corpus_ref:
