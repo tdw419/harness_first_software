@@ -75,6 +75,71 @@ def test_load_missing_file_yields_defaults(tmp_path):
     assert s.remember_key is False
 
 
+# -- named connections (per-project binding) ---------------------------------
+
+def test_named_connections_round_trip(tmp_path):
+    path = tmp_path / "s.json"
+    store = SettingsStore(path)
+    store.upsert_connection("Hermes CLI", kind="cli", url="",
+                            model="hermes", command="hermes -z {prompt}")
+    store.upsert_connection("OpenRouter paid", kind="http",
+                            url="https://openrouter.ai/api/v1",
+                            model="qwen/qwen3-coder", command="")
+    store.save(LLMSettings())
+    reloaded = SettingsStore(path)
+    reloaded.load()
+    assert sorted(reloaded.connections) == ["Hermes CLI", "OpenRouter paid"]
+    snap = reloaded.connection("Hermes CLI")
+    assert snap == {"kind": "cli", "url": "", "model": "hermes",
+                    "command": "hermes -z {prompt}"}
+    mode = stat.S_IMODE(path.stat().st_mode)
+    assert mode == 0o600
+
+
+def test_named_connections_never_carry_keys(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    store.upsert_connection("X", kind="http", url="http://x/v1",
+                            model="m", command="")
+    stored = store.connections["X"]
+    assert set(stored) == {"kind", "url", "model", "command"}
+    # even a hand-edited file cannot smuggle a key through
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"connections": {"Evil": {
+        "kind": "http", "url": "u", "model": "m", "command": "",
+        "saved_key": "sk-should-not-survive", "bogus": 1}}}))
+    conn = SettingsStore(path)
+    conn.load()
+    evil = conn.connection("Evil")
+    assert evil is not None
+    assert "saved_key" not in evil
+    assert "bogus" not in evil
+
+
+def test_named_connections_backward_compatible(tmp_path):
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps({"provider": "OpenAI", "url": "u",
+                                "model": "m"}))
+    store = SettingsStore(path)
+    store.load()
+    assert store.connections == {}
+    store.upsert_connection("N", kind="http", url="u", model="m",
+                            command="")
+    store.save(store.settings)
+    assert "connections" in json.loads(path.read_text())
+    # old reader shape: top-level settings still parse on their own
+    raw = json.loads(path.read_text())
+    assert raw["provider"] == "OpenAI"
+
+
+def test_delete_named_connection(tmp_path):
+    store = SettingsStore(tmp_path / "s.json")
+    store.upsert_connection("Gone", kind="cli", url="", model="m",
+                            command="c")
+    store.delete_connection("Gone")
+    store.delete_connection("NeverExisted")   # idempotent
+    assert store.connection("Gone") is None
+
+
 class _ModelsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps(

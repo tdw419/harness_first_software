@@ -81,12 +81,17 @@ class SettingsStore:
     def __init__(self, path: str | Path | None = None) -> None:
         self.path = Path(path) if path else default_settings_path()
         self.settings = LLMSettings()
+        # Named connections (per-project binding). Keys are NEVER part of
+        # a named connection — only routing fields (kind/url/model/
+        # command); key opt-in stays on the active settings alone.
+        self.connections: dict[str, dict[str, str]] = {}
 
     def load(self) -> LLMSettings:
         try:
             raw = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             self.settings = LLMSettings()
+            self.connections = {}
             return self.settings
         known = {f for f in LLMSettings.__dataclass_fields__}
         data = {k: v for k, v in raw.items() if k in known}
@@ -98,14 +103,42 @@ class SettingsStore:
         if not s.remember_key:
             s.saved_key = ""   # a stale key behind a disabled opt-in is dead
         self.settings = s
+        self.connections = self._sanitize_connections(
+            raw.get("connections", {}))
         return s
+
+    @staticmethod
+    def _sanitize_connections(raw: object) -> dict[str, dict[str, str]]:
+        fields = ("kind", "url", "model", "command")
+        out: dict[str, dict[str, str]] = {}
+        if not isinstance(raw, dict):
+            return out
+        for name, snap in raw.items():
+            if not isinstance(name, str) or not name.strip() \
+                    or not isinstance(snap, dict):
+                continue   # deny-by-default: malformed entries are dropped
+            out[name] = {f: str(snap.get(f, "")) for f in fields}
+        return out
+
+    def upsert_connection(self, name: str, *, kind: str, url: str,
+                          model: str, command: str) -> None:
+        self.connections[name] = {"kind": kind, "url": url,
+                                  "model": model, "command": command}
+
+    def delete_connection(self, name: str) -> None:
+        self.connections.pop(name, None)
+
+    def connection(self, name: str) -> dict[str, str] | None:
+        return self.connections.get(name)
 
     def save(self, settings: LLMSettings) -> None:
         s = settings
         if not s.remember_key:
             s.saved_key = ""   # opt-out must actually purge the key
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = asdict(s)
+        payload["connections"] = self.connections
         self.path.write_text(
-            json.dumps(asdict(s), indent=2), encoding="utf-8")
+            json.dumps(payload, indent=2), encoding="utf-8")
         os.chmod(self.path, 0o600)   # key lives here only when opted in
         self.settings = s

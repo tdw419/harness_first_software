@@ -445,6 +445,63 @@ def test_projects_tab_save_use_and_knobs(tk_root, tmp_path):
         app.close()
 
 
+def test_named_connections_save_apply_and_project_binding(
+        tk_root, tmp_path, monkeypatch):
+    _seed_profile(tmp_path)
+    app = make_app_tmp(tk_root, tmp_path)
+    try:
+        # save the current CLI form as a named connection
+        monkeypatch.setattr(
+            "harness_first.gui.app.simpledialog.askstring",
+            lambda *a, **k: "Hermes CLI")
+        app.provider_combo.set("Hermes (CLI)")
+        app._on_preset()
+        app._on_connection_save_as()
+        assert "named connection 'Hermes CLI' saved" in app.status_var.get()
+        assert "Hermes CLI" in app.store.connections
+        assert app.store.connections["Hermes CLI"]["kind"] == "cli"
+        # the Projects binding picker now offers it (plus the "" default)
+        assert "Hermes CLI" in list(app.pf_conn_combo.cget("values"))
+
+        # apply selected: routing fields + banner switch, nothing else
+        app.provider_combo.set("Ollama (local)")
+        app._on_preset()
+        app.conn_combo.set("Hermes CLI")
+        app._on_connection_apply()
+        expected_cmd = app.store.connection("Hermes CLI")["command"]
+        assert app.command_var.get() == expected_cmd
+        assert app.provider_combo.get() == "Custom CLI"
+        assert "[named: Hermes CLI]" in app.llm_banner.cget("text")
+
+        # project binding: Use for Diagnose re-applies the bound connection
+        app.pf_name_var.set("xTunes")
+        app.pf_repo_var.set(str(tmp_path / "itunes_for_linux"))
+        app.pf_conn_var.set("Hermes CLI")
+        app._on_profile_save()
+        app.provider_combo.set("Ollama (local)")
+        app._on_preset()
+        app.projects_list.selection_set(0)
+        app._on_profile_use()
+        assert app.command_var.get() == expected_cmd
+        assert app._active_connection_name == "Hermes CLI"
+        assert "bound to 'Hermes CLI'" in app.status_var.get()
+
+        # a missing binding warns instead of crashing or silently ignoring
+        app.pf_conn_var.set("Nope")
+        app._on_profile_save()
+        app.projects_list.selection_set(0)
+        app._on_profile_use()
+        assert "not found" in app.status_var.get()
+
+        # delete keeps the namespace honest
+        app.conn_combo.set("Hermes CLI")
+        app._on_connection_delete()
+        assert "Hermes CLI" not in app.store.connections
+        assert app._active_connection_name is None
+    finally:
+        app.close()
+
+
 def test_projects_tab_launch_does_not_block(tk_root, tmp_path, monkeypatch):
     _seed_profile(tmp_path)
     app = make_app_tmp(tk_root, tmp_path)

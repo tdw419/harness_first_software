@@ -29,7 +29,7 @@ import subprocess
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog, scrolledtext, ttk
+from tkinter import filedialog, scrolledtext, simpledialog, ttk
 from pathlib import Path
 
 from ..pipeline.corpus import mark_applied
@@ -85,6 +85,8 @@ class HarnessGui:
 
         self.projects_store = ProjectsStore(projects_path)
         self._active_profile: ProjectProfile | None = None
+        self._active_connection_name: str | None = None
+        self.pf_conn_combo: ttk.Combobox | None = None
 
         self._build_diagnose_tab()
         self._build_connection_tab()
@@ -242,7 +244,107 @@ class HarnessGui:
                 "only written to disk if you check the box above."))
         hint.grid(row=9, column=0, columnspan=2, sticky="w", pady=(16, 0))
 
+        ttk.Label(f, text="named connections:").grid(
+            row=10, column=0, sticky="w", pady=(14, 0))
+        self.conn_combo = ttk.Combobox(f, values=[], state="readonly",
+                                       width=28)
+        self.conn_combo.grid(row=10, column=1, sticky="w", padx=6,
+                             pady=(14, 0))
+        conn_btns = ttk.Frame(f)
+        conn_btns.grid(row=11, column=1, sticky="w", pady=(4, 0))
+        ttk.Button(conn_btns, text="Save current as…",
+                   command=self._on_connection_save_as).pack(side="left")
+        ttk.Button(conn_btns, text="Apply selected",
+                   command=self._on_connection_apply).pack(side="left",
+                                                           padx=6)
+        ttk.Button(conn_btns, text="Delete selected",
+                   command=self._on_connection_delete).pack(side="left")
+        self.conn_hint = ttk.Label(
+            f, foreground="#555", justify="left", wraplength=640, text=(
+                "Named connections store routing only (kind / URL / model / "
+                "command) — never an API key. Projects bind one by name, so "
+                "switching projects switches generators automatically."))
+        self.conn_hint.grid(row=12, column=0, columnspan=2, sticky="w",
+                            padx=6, pady=(8, 0))
+
         f.columnconfigure(1, weight=1)
+        self._refresh_connection_combo()
+
+    # -- named connections ---------------------------------------------------
+
+    def _refresh_connection_combo(self) -> None:
+        names = sorted(self.store.connections)
+        self.conn_combo["values"] = names
+        if self.conn_combo.get() not in names:
+            self.conn_combo.set(names[0] if names else "")
+        # the Projects form's binding picker shares the same name space
+        if self.pf_conn_combo is not None:
+            self.pf_conn_combo["values"] = [""] + names
+
+    def _on_connection_save_as(self) -> None:
+        name = simpledialog.askstring(
+            "Named connection", "connection name:", parent=self.root)
+        if not name or not name.strip():
+            return
+        self.store.upsert_connection(
+            name.strip(), kind=self._current_kind(),
+            url=self.url_var.get().strip(),
+            model=self.model_var.get().strip(),
+            command=self.command_var.get().strip())
+        self._persist_settings_quietly()
+        self._refresh_connection_combo()
+        self.conn_combo.set(name.strip())
+        self._set_status(f"named connection '{name.strip()}' saved")
+
+    def _on_connection_apply(self) -> None:
+        name = self.conn_combo.get().strip()
+        snap = self.store.connection(name)
+        if not snap:
+            self._set_status("select a named connection first")
+            return
+        self._active_connection_name = name
+        self.provider_combo.set(
+            "Custom CLI" if snap.get("kind") == "cli" else "Custom")
+        self.url_var.set(snap.get("url", ""))
+        self.model_var.set(snap.get("model", ""))
+        self.command_var.set(snap.get("command", ""))
+        self._apply_kind_state()
+        self._set_llm_banner()
+        self._set_status(f"applied named connection '{name}'")
+
+    def _on_connection_delete(self) -> None:
+        name = self.conn_combo.get().strip()
+        if not name:
+            self._set_status("select a named connection first")
+            return
+        self.store.delete_connection(name)
+        if self._active_connection_name == name:
+            self._active_connection_name = None
+        self._persist_settings_quietly()
+        self._refresh_connection_combo()
+        self._set_status(f"deleted named connection '{name}'")
+
+    def _persist_settings_quietly(self) -> None:
+        try:
+            self.store.save(self.store.settings)
+        except OSError as exc:
+            self._set_status(f"could not save settings: {exc}")
+
+    def _apply_named_connection(self, name: str) -> bool:
+        """Switch the active generator to a named connection (project
+        binding). Returns False when the name is unknown."""
+        snap = self.store.connection(name)
+        if not snap:
+            return False
+        self._active_connection_name = name
+        self.provider_combo.set(
+            "Custom CLI" if snap.get("kind") == "cli" else "Custom")
+        self.url_var.set(snap.get("url", ""))
+        self.model_var.set(snap.get("model", ""))
+        self.command_var.set(snap.get("command", ""))
+        self._apply_kind_state()
+        self._set_llm_banner()
+        return True
 
     def _on_preset(self, _event=None) -> None:
         preset = PRESETS.get(self.provider_combo.get())
@@ -384,16 +486,18 @@ class HarnessGui:
         self._set_status(f"connection saved to {self.store.path}")
 
     def _set_llm_banner(self) -> None:
+        named = (f" [named: {self._active_connection_name}]"
+                 if self._active_connection_name else "")
         if self._current_kind() == "cli":
             self.llm_banner.config(
                 text=f"LLM: {self._current_config().model} (CLI generator "
-                     f"— judged by the gates)")
+                     f"— judged by the gates){named}")
             return
         cfg = self._current_config()
         key = self._session_key()
         key_desc = "key set (session)" if key else "no key (local mode)"
         self.llm_banner.config(
-            text=f"LLM: {cfg.model} @ {cfg.url} — {key_desc}")
+            text=f"LLM: {cfg.model} @ {cfg.url} — {key_desc}{named}")
 
     # -- tab 3: projects ---------------------------------------------------------
 
@@ -418,6 +522,7 @@ class HarnessGui:
         self.pf_python_var = tk.StringVar()
         self.pf_launch_var = tk.StringVar()
         self.pf_timeout_var = tk.StringVar(value="120")
+        self.pf_conn_var = tk.StringVar(value="")
         self.pf_display_var = tk.BooleanVar(value=False)
         rows = [
             ("name:", self.pf_name_var),
@@ -437,6 +542,13 @@ class HarnessGui:
             form, text="pass DISPLAY into gated tests (GUI projects)",
             variable=self.pf_display_var).grid(row=len(rows), columnspan=2,
                                                sticky="w", pady=2)
+        ttk.Label(form, text="bound connection ('' = default):").grid(
+            row=len(rows) + 1, column=0, sticky="w", pady=2)
+        self.pf_conn_combo = ttk.Combobox(
+            form, textvariable=self.pf_conn_var, values=[""],
+            state="readonly", width=28)
+        self.pf_conn_combo.grid(row=len(rows) + 1, column=1, sticky="w",
+                                padx=6)
         form.columnconfigure(1, weight=1)
 
         btns = ttk.Frame(f)
@@ -460,6 +572,7 @@ class HarnessGui:
         )).pack(fill="x", pady=(8, 0))
 
         self._refresh_profiles()
+        self._refresh_connection_combo()
 
     def _refresh_profiles(self) -> None:
         self._profiles = self.projects_store.load()
@@ -484,6 +597,7 @@ class HarnessGui:
         self.pf_launch_var.set(p.launch_cmd)
         self.pf_display_var.set(p.pass_display)
         self.pf_timeout_var.set(str(int(p.timeout_s)))
+        self.pf_conn_var.set(p.connection)
 
     def _profile_from_form(self) -> ProjectProfile | None:
         name = self.pf_name_var.get().strip()
@@ -504,6 +618,7 @@ class HarnessGui:
             pass_display=bool(self.pf_display_var.get()),
             launch_cmd=self.pf_launch_var.get().strip(),
             timeout_s=timeout_s,
+            connection=self.pf_conn_var.get().strip(),
         )
 
     def _on_profile_save(self) -> None:
@@ -544,10 +659,19 @@ class HarnessGui:
         self._active_profile = profile
         self.repo_var.set(str(profile.expanded_repo()))
         self.modules_var.set(", ".join(profile.suspects))
+        bind_note = ""
+        if profile.connection:
+            if self._apply_named_connection(profile.connection):
+                bind_note = f", bound to '{profile.connection}'"
+            else:
+                bind_note = (f", WARNING: bound connection "
+                             f"'{profile.connection}' not found in "
+                             f"llm_settings.json")
         self.notebook.select(self.tab_diagnose)
         extra = ", pass_display" if profile.pass_display else ""
         self._set_status(f"profile '{profile.name}' active"
-                         f" (suite: {', '.join(profile.test_args)}{extra})")
+                         f" (suite: {', '.join(profile.test_args)}{extra}"
+                         f"{bind_note})")
 
     def _on_profile_launch(self) -> None:
         sel = self.projects_list.curselection()

@@ -25,15 +25,16 @@ ACTION_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 SECRET_KEY_RE = re.compile(r"key|token|secret|password", re.IGNORECASE)
 
 _BEARER_RE = re.compile(r"Bearer\s+\S+", re.IGNORECASE)
-_URL_CRED_RE = re.compile(r"(://[^\s/@]+:)\S+(@)")
+_URL_CRED_RE = re.compile(r"(://[^\s/@]+:)([^\s@]+)(@)")
 _KEY_PREFIX_RE = re.compile(
-    r"\b(?:sk|rk|pk|AKIA|ghp|gho|ghu|github_pat|xoxb|xoxp|xoxa|AIza)"
+    r"\b(?:sk|rk|pk)-[A-Za-z0-9_\-]{8,}"
+    r"|\b(?:AKIA|ghp|gho|ghu|github_pat|xoxb|xoxp|xoxa|AIza)"
     r"[A-Za-z0-9_\-]{8,}")
 
 
 def _scrub_secrets(text: str) -> str:
     text = _BEARER_RE.sub("Bearer [REDACTED]", text)
-    text = _URL_CRED_RE.sub(r"\1[REDACTED]\2", text)
+    text = _URL_CRED_RE.sub(r"\1[REDACTED]\3", text)
     return _KEY_PREFIX_RE.sub("[REDACTED]", text)
 
 

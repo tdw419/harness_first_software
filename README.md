@@ -257,6 +257,26 @@ desktop-launched GUI without `~/.local/bin` on PATH still works.
 Hermes generated a gate-passing fix for a seeded bug through the same
 RED/GREEN/SUITE ladder.
 
+### Named connections + Projects tab
+
+**Named connections** (Connection tab) store reusable generator
+routings — kind, URL, model or CLI command — in the same settings file
+(`chmod 0600`). They never carry an API key; key opt-in stays on the
+active settings alone. Save current as… / Apply / Delete manage them.
+
+**Projects** (`~/.config/harness_first/projects.json`, `chmod 0600`,
+never in this public repo) hold per-target-repo profiles: repo path,
+suspect modules, Gate-3 suite targets, python override, DISPLAY
+pass-in, launch command, per-gate timeout, and a **bound connection**
+by name. "Use for Diagnose" fills the Diagnose tab and switches to the
+bound generator automatically — moving between projects never resets
+any other project's connection. The gates auto-use
+`<repo>/.venv/bin/python` and shadow the worktree over editable
+installs via `PYTHONPATH`, so foreign repos (Tk GUI apps with their own
+dependency trees included) verify exactly as they run. Live-verified
+end to end against a real private repo: RED/GREEN/SUITE all PASS with
+the real repo untouched.
+
 ## Generator–Gate: any harness proposes, the gate decides
 
 The CLI generator support formalizes the split this whole repo is built

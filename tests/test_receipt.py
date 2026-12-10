@@ -113,3 +113,16 @@ def test_receipt_error_ring_scrubs_secrets():
 def test_url_without_credentials_untouched():
     url = "see https://example.com/docs and http://localhost:11434/v1"
     assert redact(url) == url
+
+
+def test_plain_words_with_sk_prefix_not_redacted():
+    dirty = "he rode a skateboard past the sketchbook factory"
+    assert redact(dirty) == dirty
+
+
+def test_url_cred_does_not_swallow_across_second_at_sign():
+    dirty = "login postgres://app:hunter2@db/x then email me@host.com ok"
+    out = redact(dirty)
+    assert "hunter2" not in out
+    assert "postgres://app:[REDACTED]@db/x" in out
+    assert "me@host.com" in out   # the second @ stayed put
