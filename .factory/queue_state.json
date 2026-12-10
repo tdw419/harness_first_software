@@ -136,15 +136,15 @@
       "difficulty": "medium"
     },
     "r11": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Declarative UI Organ Gallery and Live Hot-Swap Editor in GUI",
       "ticket": ".factory/tickets/r11_gui_organ_gallery.md",
       "receipt": ".factory/receipts/r11_gui_organ_gallery.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T16:05:13.747302+00:00",
       "claimed_at": "2026-12-10T16:31:22.099872+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T16:33:18.733841+00:00",
+      "commit": "f2bed8d",
       "files": [
         "src/harness_first/gui/declarative.py",
         "src/harness_first/gui/app.py",
