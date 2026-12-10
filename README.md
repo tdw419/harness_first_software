@@ -419,6 +419,36 @@ by attempt 5), applied identically to every generator: local Ollama,
 hermes, codex, claude, gemini. The loop lives in the harness, not in
 any one agent.
 
+## Escalation: the retry lock and `stage_ticket()`
+
+A generator that fails the same way three times in a row is a loop,
+not progress. Passing `retry_guard=RetryGuard(max_strikes=3)` to
+`diagnose_with_retry` keys a strike counter on
+(repo, normalized symptom hash): three consecutive failures lock the
+fault, and the next attempt refuses BEFORE any LLM call, with
+`outcome.escalated` set and `"loop suspected — use stage_ticket"` in
+`outcome.error`. A successful diagnosis clears the counter;
+`RetryGuard.reset`/`record_success` do too.
+
+Two ways a run escalates to the Outer lane:
+
+- **Loop lockout** — the strike lock above (zero cost after the third
+  strike).
+- **Protected-path confinement** — `protected_prefixes=(...)` refuses
+  any verified proposal whose target files fall under an immutable
+  prefix (e.g. `src/harness_first/tier1/`): the card is cleared before
+  the human gate can land it and `escalated` is set.
+
+`pipeline.escalation.stage_ticket(tickets_dir, symptom=..., failed_gate=...,
+proof_summary=..., files_changed=..., reason=...)` writes a redacted,
+timestamped Markdown ticket (home paths, Bearer tokens, URL credentials
+and key prefixes scrubbed through the same filter as receipts; the
+filename is slug-confined so it can never escape `tickets_dir`). In the
+GUI, the Diagnose tab's **Stage ticket** button (enabled whenever a run
+fails, is refused, or locks out) writes the ticket into the target
+repo's `.factory/tickets/` — or a temp directory when `.factory` is
+absent — and reports the path in the status line.
+
 ## Headless gate: `harness-first-judge`
 
 Outer orchestrators (Hermes, Antigravity, cron, CI) sit ABOVE the gate
