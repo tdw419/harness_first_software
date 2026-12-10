@@ -67,33 +67,38 @@ ACHIEVED in every result (`SandboxResult.isolation`):
 
 | level             | mechanism                                            |
 |-------------------|------------------------------------------------------|
-| `landlock_fs_tcp` | kernel Landlock: fs read-allowlist + tcp connect/bind deny |
+| `landlock_fs_tcp` | kernel Landlock: fs rw/ro allowlists + tcp connect/bind deny (+ scopes, ABI >= 6) |
 | `bwrap`           | full namespace confinement (bubblewrap)              |
 | `unshare_net`     | user + network namespace confinement                 |
 | `plain`           | stripped env + rlimits + timeout-kill + capability-only API |
 
-Measured on this host (2026-12-09): `landlock_fs_tcp` (r4). Landlock
-enforcement is **live-probed, never assumed**: before advertising the
-level, a child shim (`common/_landlock_exec.py`) runs `/bin/true` under
-`PR_SET_NO_NEW_PRIVS` + `landlock_restrict_self` and only a successful
-enforcement run promotes the ladder. What the kernel accepted is
-reported verbatim in every proof card:
+Measured on this host (2026-12-10, r4b): `landlock_fs_tcp` in `full`
+mode. Landlock enforcement is **live-probed, never assumed**: before
+advertising the level, a child shim (`common/_landlock_exec.py`) runs
+`/bin/true` under `PR_SET_NO_NEW_PRIVS` + `landlock_restrict_self` and
+only a successful enforcement run promotes the ladder. What the kernel
+accepted is reported verbatim in every proof card:
 
 ```
-net_isolation: landlock_fs_tcp (reads confined to allowlist + tcp
-connect/bind denied; writes NOT confined — kernel add_rule limits,
-abi 15)
+net_isolation: landlock_fs_tcp (full fs rw/ro allowlists + tcp
+connect/bind denied)
 ```
 
-That honesty is a law, not a disclaimer: this host's Landlock accepts
-only `READ_FILE` rules (every other access bit fails `landlock_add_rule`)
-and requires the ruleset fd in slot 3 / path fd in slot 4 — all probed
-empirically and encoded in the shim, with a `full` tier kept first for
-mainline kernels. TCP blocking needs zero rules: handled
-`BIND_TCP|CONNECT_TCP` with an empty net ruleset denies connect() at the
-kernel level. The verifier gates run under this tier with read-only
-`/`, read-write only the throwaway worktree + temp HOME (+ X11 socket
-when display passthrough is on).
+That honesty is a law, not a disclaimer. r4 initially misread a shim
+struct-packing bug as a kernel limitation and degraded to a
+`read_only` tier; r4b fixed the packed
+`landlock_path_beneath_attr` (`<Qi`), the `VERSION` (not `ERRATA`)
+probe flag, the ABI-gated `landlock_ruleset_attr` sizing (fs + net +
+scopes compose in one ruleset), and the `full` tier's net handling —
+so `full` now enforces writes, TCP denial, and scopes on mainline
+kernels. `landlock_add_rule` needs no particular fd slots; the
+`read_only` fallback tier remains only as an honest escape hatch for
+exotic kernels (its proof cards still say `writes NOT confined`).
+TCP blocking needs zero rules: handled `BIND_TCP|CONNECT_TCP` with an
+empty net ruleset denies connect() at the kernel level. The verifier
+gates run under this tier with read-only `/`, read-write only the
+throwaway worktree + temp HOME (+ X11 socket when display passthrough
+is on).
 
 The extension sandbox ladder (`SubprocessSandbox`) reports the same
 truth: on hosts where bubblewrap/unshare probes fail (AppArmor blocks

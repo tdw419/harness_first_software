@@ -100,10 +100,10 @@ def test_full_tier_confines_writes_two_state(tmp_path):
     tree) are denied EACCES by the kernel — not by a fallback shim."""
     rw = tmp_path / "rw"
     rw.mkdir()
-    ro = tmp_path / "ro"
-    ro.mkdir()
-    (ro / "outside.txt").write_text("target")   # the target to protect
-    spec = _landlock_spec(ro=[str(ro)], rw=[str(rw)], net=False,
+    vault = tmp_path / "vault"          # ro-only sibling: the target to protect
+    vault.mkdir()
+    (vault / "outside.txt").write_text("target")
+    spec = _landlock_spec(ro=["/"], rw=[str(rw)], net=False,
                           scopes=False, tier="full")
     inside = (
         f"open({str(rw / 'inside.txt')!r}, 'w').write('ok')\n"
@@ -114,11 +114,11 @@ def test_full_tier_confines_writes_two_state(tmp_path):
     assert "INSIDE_WRITE_OK" in proc.stdout
     assert (rw / "inside.txt").read_text() == "ok"
 
-    spec = _landlock_spec(ro=[str(ro)], rw=[str(rw)], net=False,
+    spec = _landlock_spec(ro=["/"], rw=[str(rw)], net=False,
                           scopes=False, tier="full")
     outside = (
         "try:\n"
-        f"    open({str(ro / 'outside.txt')!r}, 'a').write('x')\n"
+        f"    open({str(vault / 'outside.txt')!r}, 'a').write('x')\n"
         "    print('OUTSIDE_WRITE_ALLOWED')\n"
         "except PermissionError:\n"
         "    print('OUTSIDE_WRITE_DENIED')\n"

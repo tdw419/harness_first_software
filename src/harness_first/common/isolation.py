@@ -54,8 +54,9 @@ _LANDLOCK_TIERS = ("full", "read_only_net", "read_only")
 def landlock_caps() -> dict:
     """What the kernel ACTUALLY enforced in the live probe — never a
     guess. {"mode": "full"|"read_only", "net": bool, "abi": int}.
-    ``read_only`` means this host's landlock only accepts READ_FILE
-    rules (writes stay unconfined — reported, never hidden)."""
+    ``read_only`` means only the degraded fallback tier enforced: reads
+    are confined to the allowlist but writes are NOT confined —
+    reported, never hidden."""
     _landlock_enforces()      # ensure probed
     return dict(_LANDLOCK_CAPS or {"mode": "none", "net": False, "abi": 0})
 
@@ -72,8 +73,8 @@ def _probe_landlock_tier(tier: str) -> dict | None:
     """Spawn the shim in a FRESH process with the given tier over a
     throwaway spec (ro=/, rw=tmpdir) running /bin/true. Returns the
     caps the shim reported (mode/net/scopes/abi) on success, else
-    None. Fresh processes are mandatory: failed add_rule calls poison
-    this kernel's landlock state."""
+    None. Fresh processes keep tiers independent: restrict_self is
+    irreversible, so a refused candidate must not contaminate the next."""
     rw = tempfile.mkdtemp(prefix="hfs_llprobe_")
     caps_fd, caps_path = tempfile.mkstemp(prefix="hfs_llcaps_")
     os.close(caps_fd)
