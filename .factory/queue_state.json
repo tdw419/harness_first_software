@@ -82,13 +82,13 @@
       "difficulty": "medium"
     },
     "r8": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Zero-Restart Declarative UI Organ Prototype",
       "ticket": ".factory/tickets/r8_declarative_ui_organ.md",
       "receipt": ".factory/receipts/r8_declarative_ui_organ.md",
-      "claimed_by": null,
+      "claimed_by": "hermes-glm",
       "opened": "2026-12-10T12:36:33.743500+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T14:01:59.675592+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
