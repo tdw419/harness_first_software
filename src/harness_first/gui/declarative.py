@@ -49,6 +49,61 @@ ALLOWED_PROPS: dict[str, set[str]] = {
     "separator": {"orient"},
 }
 
+# Built-in starter gallery (r11). Every spec validates against the GUI
+# host's allowlisted organ actions (copy/cut/paste/clear/log_event/
+# refresh_status — see HarnessGui.organ_actions) and renders through the
+# same locked catalog. Nothing here carries code, only action NAMES.
+STARTER_SPECS: dict[str, dict] = {
+    "File / Edit Toolbar": {
+        "version": SCHEMA_VERSION,
+        "type": "frame",
+        "props": {"title": "File / Edit Toolbar", "padding": 8},
+        "children": [
+            {"type": "menubutton", "props": {"text": "File",
+                                             "action": "log_event"}},
+            {"type": "menubutton", "props": {"text": "Edit",
+                                             "action": "log_event"}},
+            {"type": "separator", "props": {"orient": "horizontal"}},
+            {"type": "button", "props": {"text": "Cut",
+                                         "action": "cut"}},
+            {"type": "button", "props": {"text": "Copy",
+                                         "action": "copy"}},
+            {"type": "button", "props": {"text": "Paste",
+                                         "action": "paste"}},
+        ],
+    },
+    "Quick Notes Surface": {
+        "version": SCHEMA_VERSION,
+        "type": "frame",
+        "props": {"title": "Quick Notes Surface", "padding": 8},
+        "children": [
+            {"type": "label", "props": {"text": "scratch notes — "
+                                             "nothing leaves this organ"}},
+            {"type": "text", "props": {"width": 40, "height": 6,
+                                       "name": "notes"}},
+            {"type": "button", "props": {"text": "Copy notes",
+                                         "action": "copy"}},
+            {"type": "button", "props": {"text": "Clear notes",
+                                         "action": "clear"}},
+            {"type": "button", "props": {"text": "Log draft saved",
+                                         "action": "log_event"}},
+        ],
+    },
+    "Blank Canvas": {
+        "version": SCHEMA_VERSION,
+        "type": "frame",
+        "props": {"title": "Blank Canvas", "padding": 8},
+        "children": [
+            {"type": "label", "props": {"text": "empty canvas — edit the "
+                                                "JSON spec in the Projects "
+                                                "tab and hot-swap live"}},
+            {"type": "entry", "props": {"width": 32, "name": "scratch"}},
+            {"type": "button", "props": {"text": "Refresh status",
+                                         "action": "refresh_status"}},
+        ],
+    },
+}
+
 
 class DeclarativeSchemaError(ValueError):
     """A spec violated the locked catalog / action allowlist."""

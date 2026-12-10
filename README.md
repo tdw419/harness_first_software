@@ -500,6 +500,25 @@ get the same tracked `after()`-job teardown as hand-built organs.
 Rejections are total: a bad spec on `mount` creates zero widgets; a
 bad spec on `update` leaves the previous surface intact.
 
+### Organ gallery & live hot-swap editor (Projects tab)
+
+The GUI exposes the engine directly: the **Projects** tab has a
+"declarative organs" panel with a starter-template gallery
+(`STARTER_SPECS` in `gui/declarative.py` — "File / Edit Toolbar",
+"Quick Notes Surface", "Blank Canvas"), an organ-key entry, and a JSON
+spec editor. Pick a template (its JSON loads into the editor), edit the
+spec, set an organ key, and press **Mount / Hot-Swap Live** — the organ
+appears as a live notebook tab with zero restart. Press it again after
+editing the JSON to hot-swap the tab's contents in place; **Unmount**
+tears the organ down cleanly. Specs that fail validation (unknown
+widget type, malformed JSON, unregistered action) surface an inline
+error and leave the mounted organ untouched.
+
+Organ specs may only reference the allowlisted host actions `copy`,
+`cut`, `paste`, `clear`, `log_event`, `refresh_status` — each performs
+a harmless GUI-local clipboard or status-log operation. No spec field
+ever reaches a shell, `eval`, or the Tcl interpreter as a command.
+
 ## Headless gate: `harness-first-judge`
 
 Outer orchestrators (Hermes, Antigravity, cron, CI) sit ABOVE the gate

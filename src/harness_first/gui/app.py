@@ -24,6 +24,7 @@ Skill laws honored here:
 """
 from __future__ import annotations
 
+import json
 import os
 import queue
 import shlex
@@ -50,6 +51,13 @@ from .rag import RagConfig, RagConfigStore, RagError
 from ..pipeline.discovery import scan_installed
 
 POLL_MS = 100
+
+# Allowlisted declarative organ actions (r11). Every entry maps to a
+# harmless GUI-local operation in HarnessGui._organ_action — clipboard
+# or status/event log only. No shell, no eval, no Tcl command strings.
+ORGAN_ACTION_NAMES = (
+    "clear", "copy", "cut", "log_event", "paste", "refresh_status",
+)
 
 
 class HarnessGui:
@@ -106,6 +114,7 @@ class HarnessGui:
         self._build_diagnose_tab()
         self._build_connection_tab()
         self._build_projects_tab()
+        self._build_organ_panel()
         self._build_rag_tab()
         self._load_settings_into_widgets()
         self._set_llm_banner()
@@ -669,6 +678,185 @@ class HarnessGui:
 
         self._refresh_profiles()
         self._refresh_connection_combo()
+
+    # -- projects tab: declarative organ gallery & live hot-swap editor (r11) ------
+    #
+    # The r8 declarative engine driven from the GUI itself: pick a
+    # starter template, edit its JSON, Mount / Hot-Swap Live with zero
+    # restart, Unmount clean. Specs carry only action NAMES resolved
+    # against ORGAN_ACTION_NAMES — no shell/eval authority anywhere.
+
+    def _build_organ_panel(self) -> None:
+        from .declarative import STARTER_SPECS
+
+        panel = ttk.LabelFrame(self.tab_projects,
+                               text="declarative organs")
+        panel.pack(fill="x", padx=12, pady=(0, 12))
+
+        row = ttk.Frame(panel)
+        row.pack(fill="x", padx=6, pady=(6, 2))
+        ttk.Label(row, text="starter template:").pack(side="left")
+        self.organ_template_var = tk.StringVar(
+            value=next(iter(STARTER_SPECS)))
+        self.organ_template_combo = ttk.Combobox(
+            row, textvariable=self.organ_template_var,
+            values=list(STARTER_SPECS), state="readonly", width=24)
+        self.organ_template_combo.pack(side="left", padx=6)
+        self.organ_template_combo.bind("<<ComboboxSelected>>",
+                                       self._organ_load_template)
+        ttk.Label(row, text="organ key:").pack(side="left", padx=(12, 0))
+        self.organ_key_var = tk.StringVar(value="demo_organ")
+        ttk.Entry(row, textvariable=self.organ_key_var,
+                  width=16).pack(side="left", padx=6)
+
+        ttk.Label(panel, text="JSON spec (edit, then Mount / "
+                              "Hot-Swap Live):").pack(
+            anchor="w", padx=6)
+        self.organ_spec_text = tk.Text(panel, width=64, height=10)
+        self.organ_spec_text.pack(fill="x", padx=6, pady=2)
+
+        btns = ttk.Frame(panel)
+        btns.pack(fill="x", padx=6, pady=(2, 4))
+        self.organ_mount_btn = ttk.Button(
+            btns, text="Mount / Hot-Swap Live", command=self._organ_mount)
+        self.organ_mount_btn.pack(side="left")
+        self.organ_unmount_btn = ttk.Button(
+            btns, text="Unmount", command=self._organ_unmount)
+        self.organ_unmount_btn.pack(side="left", padx=6)
+        self.organ_status_var = tk.StringVar(value="organs: none mounted")
+        ttk.Label(panel, textvariable=self.organ_status_var).pack(
+            anchor="w", padx=6, pady=(0, 6))
+
+        self._organ_load_template()
+
+    def _organ_load_template(self, _event=None) -> None:
+        """Combobox selection -> pretty-printed starter JSON in the editor."""
+        from .declarative import STARTER_SPECS
+
+        name = self.organ_template_var.get().strip()
+        spec = STARTER_SPECS.get(name)
+        if spec is None:
+            self._set_organ_status(f"organ error: unknown template {name!r}")
+            return
+        self.organ_spec_text.delete("1.0", "end")
+        self.organ_spec_text.insert("1.0", json.dumps(spec, indent=2))
+        self._set_organ_status("template loaded — pick an organ key, "
+                               "then Mount / Hot-Swap Live")
+
+    def _set_organ_status(self, text: str) -> None:
+        self.organ_status_var.set(text)
+
+    def organ_actions(self, key: str) -> dict:
+        """Allowlisted host actions bound to organ `key`. Every action is
+        a harmless GUI-local operation (clipboard or status/event log);
+        a spec can only reference these NAMES, never carry code."""
+        return {name: (lambda k=key, n=name: self._organ_action(k, n))
+                for name in ORGAN_ACTION_NAMES}
+
+    def _organ_text_widget(self, surface):
+        named = surface.named.get("notes")
+        if named is not None and int(named.winfo_exists()):
+            return named
+        for widget in surface.widgets:
+            if isinstance(widget, tk.Text) and int(widget.winfo_exists()):
+                return widget
+        return None
+
+    def _organ_action(self, key: str, name: str) -> None:
+        info = self._mounted_tabs.get(key)
+        surface = info.get("surface") if info else None
+        if name == "log_event":
+            self._log_line(f"organ[{key}]: event logged "
+                           "(declarative action)")
+            self._set_organ_status(f"organ[{key}]: event logged")
+            return
+        if name == "refresh_status":
+            count = len(surface.widgets) if surface else 0
+            alive = bool(surface.alive) if surface else False
+            self._set_organ_status(
+                f"organ[{key}]: {count} widgets, alive={alive}")
+            return
+        if surface is None:
+            self._set_organ_status(f"organ[{key}]: not mounted")
+            return
+        text_widget = self._organ_text_widget(surface)
+        if name == "copy":
+            if text_widget is None:
+                self._set_organ_status(
+                    f"organ[{key}]: no text widget to copy")
+                return
+            self.root.clipboard_clear()
+            self.root.clipboard_append(
+                text_widget.get("1.0", "end").rstrip("\n"))
+            self._set_organ_status(f"organ[{key}]: copied to clipboard")
+        elif name == "cut":
+            if text_widget is None:
+                self._set_organ_status(
+                    f"organ[{key}]: no text widget to cut")
+                return
+            self.root.clipboard_clear()
+            self.root.clipboard_append(
+                text_widget.get("1.0", "end").rstrip("\n"))
+            text_widget.delete("1.0", "end")
+            self._set_organ_status(f"organ[{key}]: cut to clipboard")
+        elif name == "paste":
+            try:
+                blob = self.root.clipboard_get()
+            except tk.TclError:
+                self._set_organ_status(f"organ[{key}]: clipboard is empty")
+                return
+            if text_widget is None:
+                self._set_organ_status(
+                    f"organ[{key}]: no text widget to paste into")
+                return
+            text_widget.insert("end", blob)
+            self._set_organ_status(f"organ[{key}]: pasted from clipboard")
+        elif name == "clear":
+            for widget in surface.widgets:
+                if not int(widget.winfo_exists()):
+                    continue
+                if isinstance(widget, tk.Text):
+                    widget.delete("1.0", "end")
+                elif isinstance(widget, ttk.Entry):
+                    widget.delete(0, "end")
+            self._set_organ_status(f"organ[{key}]: cleared")
+
+    def _organ_mount(self) -> None:
+        from .declarative import DeclarativeSchemaError, load_spec
+
+        key = self.organ_key_var.get().strip() or "demo_organ"
+        text = self.organ_spec_text.get("1.0", "end").strip()
+        try:
+            spec = load_spec(text)
+            actions = self.organ_actions(key)
+            if key in self._mounted_tabs:
+                self.update_declarative_tab(key, spec, actions)
+                self._set_organ_status(
+                    f"organ[{key}]: hot-swapped live — no restart")
+            else:
+                self.mount_declarative_tab(key, spec, actions)
+                self._set_organ_status(
+                    f"organ[{key}]: mounted — zero restart")
+        except (DeclarativeSchemaError, ValueError) as exc:
+            # validate-then-render: rejected specs leave the previous
+            # surface and tab layout untouched (zero orphans).
+            self._set_organ_status(f"organ error: {exc}")
+            return
+        info = self._mounted_tabs.get(key)
+        if info is not None:
+            try:
+                self.notebook.select(info["frame"])
+            except tk.TclError:
+                pass
+
+    def _organ_unmount(self) -> None:
+        key = self.organ_key_var.get().strip() or "demo_organ"
+        if key not in self._mounted_tabs:
+            self._set_organ_status(f"organ[{key}]: not mounted")
+            return
+        self.unmount_tab(key)
+        self._set_organ_status(
+            f"organ[{key}]: unmounted — widgets destroyed")
 
     def _refresh_profiles(self) -> None:
         self._profiles = self.projects_store.load()
