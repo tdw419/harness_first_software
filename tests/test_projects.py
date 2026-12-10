@@ -29,7 +29,7 @@ def test_store_round_trip_and_0600(tmp_path):
         ProjectProfile(name="xTunes", repo="~/projects/itunes_for_linux",
                        suspects=["src/itunes_for_linux/library.py"],
                        test_args=["tests"], pass_display=True,
-                       launch_cmd="uv run xtunes"),
+                       launch_cmd="uv run xtunes", timeout_s=480.0),
         ProjectProfile(name="Other", repo="/tmp/other"),
     ]
     store.save(profiles)
@@ -40,6 +40,12 @@ def test_store_round_trip_and_0600(tmp_path):
     assert xt.pass_display is True
     assert xt.test_args == ["tests"]
     assert xt.launch_cmd == "uv run xtunes"
+    assert xt.timeout_s == 480.0
+    assert xt.connection == ""
+    profiles[1].connection = "Hermes CLI"
+    store.save(profiles)
+    other2 = ProjectsStore(path).load()[1]
+    assert other2.connection == "Hermes CLI"
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 

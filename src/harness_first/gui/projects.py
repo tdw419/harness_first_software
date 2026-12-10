@@ -41,6 +41,7 @@ class ProjectProfile:
     plugins_dir: str = ""
     launch_cmd: str = ""
     timeout_s: float = 120.0
+    connection: str = ""   # named connection in llm_settings.json ("").default
 
     def expanded_repo(self) -> Path:
         return Path(os.path.expanduser(self.repo))
@@ -52,6 +53,8 @@ class ProjectProfile:
             "test_args": list(self.test_args), "python": self.python,
             "pass_display": self.pass_display,
             "plugins_dir": self.plugins_dir, "launch_cmd": self.launch_cmd,
+            "timeout_s": self.timeout_s,
+            "connection": self.connection,
         }
 
     @classmethod
@@ -67,6 +70,7 @@ class ProjectProfile:
             plugins_dir=str(data.get("plugins_dir", "")).strip(),
             launch_cmd=str(data.get("launch_cmd", "")).strip(),
             timeout_s=float(data.get("timeout_s") or 120.0),
+            connection=str(data.get("connection", "")).strip(),
         )
 
 
