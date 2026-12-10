@@ -154,13 +154,13 @@
       "difficulty": "medium"
     },
     "r12": {
-      "status": "OPEN",
+      "status": "IN_PROGRESS",
       "title": "Distillation Corpus Exporter UI (Background Export + 0600 Output Picker)",
       "ticket": ".factory/tickets/r12_gui_export_ui.md",
       "receipt": ".factory/receipts/r12_gui_export_ui.md",
-      "claimed_by": null,
+      "claimed_by": "builder",
       "opened": "2026-12-10T16:05:13.789180+00:00",
-      "claimed_at": null,
+      "claimed_at": "2026-12-10T17:03:33.260692+00:00",
       "landed_at": null,
       "commit": null,
       "files": [
