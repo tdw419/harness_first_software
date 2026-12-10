@@ -19,15 +19,15 @@ def test_mount_and_unmount_round_trip(tk_root, tmp_path):
     app = make_app_tmp(tk_root, tmp_path)
     try:
         assert "rag" in app._mounted_tabs          # RAG is an organ
-        assert len(app.notebook.tabs()) == 4
+        assert len(app.notebook.tabs()) == 5       # + mounted Factory organ
 
         frame = app.mount_tab("lab", "Lab")
-        assert len(app.notebook.tabs()) == 5
-        assert app.notebook.tab(4, "text") == "Lab"
+        assert len(app.notebook.tabs()) == 6
+        assert app.notebook.tab(5, "text") == "Lab"
         assert app._mounted_tabs["lab"]["frame"] is frame
 
         app.unmount_tab("lab")
-        assert len(app.notebook.tabs()) == 4
+        assert len(app.notebook.tabs()) == 5
         assert "lab" not in app._mounted_tabs
     finally:
         app.close()
@@ -46,7 +46,7 @@ def test_unmount_unknown_key_is_noop(tk_root, tmp_path):
     app = make_app_tmp(tk_root, tmp_path)
     try:
         app.unmount_tab("does-not-exist")          # must not raise
-        assert len(app.notebook.tabs()) == 4
+        assert len(app.notebook.tabs()) == 5
     finally:
         app.close()
 

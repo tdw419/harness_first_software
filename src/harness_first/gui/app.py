@@ -50,6 +50,9 @@ from .settings import PRESETS, LLMSettings, SettingsStore
 from .projects import ProjectProfile, ProjectsStore
 from . import rag as rag_mod
 from .rag import RagConfig, RagConfigStore, RagError
+from .factory_tab import (FactoryConfig, FactoryConfigStore, FactoryTabError,
+                          inspect_lane, register_escalation, run_tick,
+                          set_rung_status)
 from ..pipeline.discovery import scan_installed
 
 POLL_MS = 100
@@ -105,6 +108,7 @@ class HarnessGui:
         self.notebook.add(self.tab_connection, text="Connection")
         self.notebook.add(self.tab_projects, text="Projects")
         self.tab_rag = self.mount_tab("rag", "Knowledge (RAG)")
+        self.tab_factory = self.mount_tab("factory", "Factory")
 
         self.projects_store = ProjectsStore(projects_path)
         self._active_profile: ProjectProfile | None = None
@@ -119,6 +123,11 @@ class HarnessGui:
         self._build_organ_panel()
         self._build_export_panel()
         self._build_rag_tab()
+        self.factory_store = FactoryConfigStore()
+        self.factory_store.load()
+        self._factory_cancel = threading.Event()
+        self._factory_rung_ids: list[str] = []
+        self._build_factory_tab()
         self._load_settings_into_widgets()
         self._set_llm_banner()
         self._schedule_poll()
@@ -1447,6 +1456,221 @@ class HarnessGui:
 
     # -- event loop drain ----------------------------------------------------------
 
+    # -- factory tab: .factory/ inspector + human promotion authority (r15) --------
+
+    PREVIEW_CAP = 8_000
+
+    def _build_factory_tab(self) -> None:
+        f = ttk.Frame(self.tab_factory)
+        f.pack(fill="both", expand=True, padx=12, pady=12)
+
+        # lane summary + tick.lock indicator (read-only inspector)
+        sumf = ttk.LabelFrame(
+            f, text=".factory lane — read-only inspector (human-gated writes only)")
+        sumf.pack(fill="x")
+        self.factory_summary_var = tk.StringVar(value="no repo selected")
+        ttk.Label(sumf, textvariable=self.factory_summary_var,
+                  justify="left", wraplength=640).pack(
+            anchor="w", padx=6, pady=(4, 2))
+        s_btns = ttk.Frame(sumf)
+        s_btns.pack(fill="x", padx=6, pady=(0, 4))
+        ttk.Button(s_btns, text="Refresh",
+                   command=self._on_factory_refresh).pack(side="left")
+        self.factory_status_var = tk.StringVar(value="")
+        ttk.Label(sumf, textvariable=self.factory_status_var,
+                  foreground="#a33", justify="left",
+                  wraplength=640).pack(anchor="w", padx=6, pady=(0, 4))
+
+        # rung list + ticket/receipt preview + promote/demote
+        rf = ttk.LabelFrame(f, text="rungs (select to preview ticket/receipt)")
+        rf.pack(fill="both", expand=True, pady=6)
+        self.factory_rung_list = tk.Listbox(rf, height=6, exportselection=False)
+        self.factory_rung_list.pack(side="top", fill="both", expand=True,
+                                    padx=4, pady=4)
+        self.factory_rung_list.bind(
+            "<<ListboxSelect>>", lambda _e: self._on_factory_rung_selected())
+        self.factory_preview = scrolledtext.ScrolledText(
+            rf, height=6, state="disabled")
+        self.factory_preview.pack(side="top", fill="both", expand=True,
+                                  padx=4, pady=(0, 4))
+        r_btns = ttk.Frame(rf)
+        r_btns.pack(side="bottom", fill="x", padx=4, pady=(0, 4))
+        self.factory_promote_btn = ttk.Button(
+            r_btns, text="Promote (DRAFT → OPEN)",
+            command=self._on_factory_promote)
+        self.factory_promote_btn.pack(side="left")
+        self.factory_demote_btn = ttk.Button(
+            r_btns, text="Demote (OPEN → DRAFT)",
+            command=self._on_factory_demote)
+        self.factory_demote_btn.pack(side="left", padx=6)
+
+        # unstaged escalations (stage_ticket() output) — register as DRAFT
+        ef = ttk.LabelFrame(f, text="unstaged escalations (tickets/esc_*.md)")
+        ef.pack(fill="x", pady=6)
+        self.factory_esc_list = tk.Listbox(ef, height=3, exportselection=False)
+        self.factory_esc_list.pack(side="left", fill="both", expand=True,
+                                   padx=4, pady=4)
+        ttk.Button(ef, text="Register as DRAFT",
+                   command=self._on_factory_register).pack(
+            side="left", padx=6)
+
+        # tick command config (factory.json, 0600) — Dry-run / Run tick
+        tf = ttk.LabelFrame(
+            f, text="tick command (~/.config/harness_first/factory.json, 0600)")
+        tf.pack(fill="x")
+        self.factory_tick_var = tk.StringVar(
+            value=self.factory_store.config.tick_cmd)
+        ttk.Label(tf, text="command:").grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Entry(tf, textvariable=self.factory_tick_var, width=64).grid(
+            row=0, column=1, sticky="ew", padx=6)
+        t_btns = ttk.Frame(tf)
+        t_btns.grid(row=1, columnspan=2, sticky="w", pady=(4, 4))
+        ttk.Button(t_btns, text="Save config",
+                   command=self._on_factory_save_config).pack(side="left")
+        ttk.Button(t_btns, text="Dry-run",
+                   command=self._on_factory_dry_run).pack(side="left", padx=6)
+        ttk.Button(t_btns, text="Run tick",
+                   command=self._on_factory_run_tick).pack(side="left")
+        tf.columnconfigure(1, weight=1)
+
+    def _factory_repo(self) -> Path:
+        raw = self.repo_var.get().strip()
+        if not raw:
+            raise FactoryTabError("pick a target repo first")
+        return Path(raw).expanduser()
+
+    def _factory_selected_rung(self) -> str | None:
+        sel = self.factory_rung_list.curselection()
+        if not sel:
+            self.factory_status_var.set("select a rung first")
+            return None
+        return self._factory_rung_ids[sel[0]]
+
+    def _on_factory_refresh(self) -> None:
+        try:
+            repo = self._factory_repo()
+        except FactoryTabError as exc:
+            self.factory_summary_var.set(str(exc))
+            return
+        if not (repo / ".factory").is_dir():
+            self.factory_summary_var.set(f"no .factory/ under {repo.name}")
+            return
+        snap = inspect_lane(repo)
+        self.factory_summary_var.set(snap.summary())
+        self.factory_rung_list.delete(0, "end")
+        self._factory_rung_ids = sorted(snap.rungs)
+        for rid in self._factory_rung_ids:
+            r = snap.rungs[rid]
+            self.factory_rung_list.insert(
+                "end", f"{rid} — {r.get('status', '?')} — "
+                       f"{r.get('title', '')}")
+        self.factory_esc_list.delete(0, "end")
+        for name in snap.unstaged:
+            self.factory_esc_list.insert("end", name)
+        if snap.unstaged:
+            self.factory_esc_list.selection_set(0)
+
+    def _on_factory_rung_selected(self) -> None:
+        rid = self._factory_selected_rung()
+        if rid is None:
+            return
+        try:
+            repo = self._factory_repo()
+        except FactoryTabError as exc:
+            self.factory_status_var.set(str(exc))
+            return
+        rung = inspect_lane(repo).rungs.get(rid, {})
+        text = ""
+        ticket = str(rung.get("ticket", "")).strip()
+        if ticket and (repo / ticket).is_file():
+            text = (repo / ticket).read_text(encoding="utf-8",
+                                             errors="replace")
+        else:
+            receipt = repo / ".factory" / "receipts" / f"{rid}.md"
+            if receipt.is_file():
+                text = receipt.read_text(encoding="utf-8", errors="replace")
+            else:
+                text = f"(no ticket/receipt found for {rid})"
+        self._set_text(self.factory_preview, text[:self.PREVIEW_CAP])
+
+    def _factory_act(self, action, ok_msg: str) -> None:
+        """Run one human-gated action; a tick.lock refusal (or any other
+        FactoryTabError) becomes an INLINE message — never a modal, and
+        never a disk write."""
+        try:
+            repo = self._factory_repo()
+            action(repo)
+        except FactoryTabError as exc:
+            self.factory_status_var.set(str(exc))
+            return
+        self.factory_status_var.set(ok_msg)
+        self._on_factory_refresh()
+
+    def _on_factory_promote(self) -> None:
+        rid = self._factory_selected_rung()
+        if rid is None:
+            return
+        self._factory_act(
+            lambda repo: set_rung_status(repo, rid, "OPEN"),
+            f"{rid} → OPEN (human-promoted)")
+
+    def _on_factory_demote(self) -> None:
+        rid = self._factory_selected_rung()
+        if rid is None:
+            return
+        self._factory_act(
+            lambda repo: set_rung_status(repo, rid, "DRAFT"),
+            f"{rid} → DRAFT (demoted)")
+
+    def _on_factory_register(self) -> None:
+        sel = self.factory_esc_list.curselection()
+        if not sel:
+            self.factory_status_var.set("select an unstaged escalation first")
+            return
+        name = self.factory_esc_list.get(sel[0])
+        self._factory_act(
+            lambda repo: register_escalation(
+                repo, f".factory/tickets/{name}"),
+            f"{name} registered as DRAFT (promote explicitly to OPEN)")
+
+    def _on_factory_save_config(self) -> None:
+        self.factory_store.save(
+            FactoryConfig(tick_cmd=self.factory_tick_var.get().strip()))
+        self.factory_status_var.set(
+            f"tick command saved (0600): {self.factory_store.path.name}")
+
+    def _factory_tick_job(self, dry_run: bool) -> None:
+        try:
+            repo = self._factory_repo()
+            result = run_tick(self.factory_tick_var.get(), repo,
+                              dry_run=dry_run, cancel=self._factory_cancel)
+        except FactoryTabError as exc:
+            self._events.put(("factory_tick", {"error": str(exc)}))
+            return
+        self._events.put(("factory_tick", result))
+
+    def _on_factory_dry_run(self) -> None:
+        self._factory_cancel.clear()
+        self._run_worker(lambda: self._factory_tick_job(dry_run=True))
+
+    def _on_factory_run_tick(self) -> None:
+        self._factory_cancel.clear()
+        self._run_worker(lambda: self._factory_tick_job(dry_run=False))
+
+    def _handle_factory_tick(self, result: dict) -> None:
+        if "error" in result:
+            self.factory_status_var.set(str(result["error"]))
+            self._log_line(f"FACTORY ERROR {result['error']}")
+            return
+        tail = (result.get("stdout") or result.get("stderr") or "")[-400:]
+        if result.get("dry_run"):
+            self.factory_status_var.set(
+                "dry-run: would run " + shlex.join(result.get("argv", [])))
+        else:
+            self.factory_status_var.set(
+                f"tick finished rc={result.get('rc')} (output in log)")
+            self._log_line(f"FACTORY TICK rc={result.get('rc')}\n{tail}")
+
     # -- tab organ mount API (r3) ------------------------------------------------
     #
     # Tabs are mountable organs: created, tracked, and removable at
@@ -1573,6 +1797,8 @@ class HarnessGui:
             elif kind == "rag_error":
                 self._set_status(f"rag: {payload}")
                 self._log_line(f"RAG ERROR {payload}")
+            elif kind == "factory_tick":
+                self._handle_factory_tick(payload)
             elif kind == "crash":
                 self._set_status(str(payload))
                 self._log_line(f"ERROR {payload}")

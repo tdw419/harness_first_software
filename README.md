@@ -404,6 +404,37 @@ at runtime. Plugin landing now routes through the shared patch
 applier, so SEARCH/REPLACE plugin cards — new files and edits alike —
 hot-load correctly after Scope.PLUGIN classification.
 
+### Factory tab (`.factory/` inspector + human promotion authority)
+
+The fifth tab is a mounted organ that watches the active repo's
+`.factory/` lane and writes only where a human explicitly clicks.
+
+- **Read-only inspection** — Refresh renders the lane summary (rung
+  counts by status, pending `asks/`, unstaged `esc_*.md` escalations,
+  decision-log tail) plus a live `tick.lock` indicator. Selecting a
+  rung previews its ticket or receipt. `inspect_lane()` opens files
+  read-only; nothing on disk is touched, renamed, or rewritten.
+- **Human promotion authority** — unstaged escalation tickets (as
+  emitted by `stage_ticket()`) can be **Register as DRAFT**ed; a rung
+  can then be **Promote (DRAFT → OPEN)** or **Demote (OPEN → DRAFT)**
+  — and that is the entire state machine the GUI may write. Nothing
+  auto-promotes: DRAFT stays DRAFT until a human clicks Promote, and
+  `IN_PROGRESS`/`LANDED` rungs are machine-owned and never editable
+  here. Writes are atomic (`tmp` + `os.replace`) and preserve every
+  pre-existing rung and rule.
+- **`tick.lock` refusal** — every action, backend and button,
+  probes `<repo>/.factory/tick.lock` with a non-blocking `flock`
+  (the same shape as r14's Apply guard). While a software_factory
+  tick holds the lock, register/promote/demote/run-tick all refuse
+  with an inline `tick.lock` reason and the queue stays
+  byte-identical; once released, the same action succeeds.
+- **Optional tick runner** — `~/.config/harness_first/factory.json`
+  (`chmod 0600`, secret/key fields dropped on load) stores a tick
+  command. **Dry-run** prints the argv without spawning; **Run tick**
+  executes it as `shlex.split`'d argv (never a shell) in temp FILES
+  (no pipe deadlock), under a hard `timeout_s`, with cooperative
+  cancel, and scrubs secrets/home paths from all output.
+
 ## Generator–Gate: any harness proposes, the gate decides
 
 The CLI generator support formalizes the split this whole repo is built

@@ -189,7 +189,7 @@ def test_hot_swap_invalid_spec_leaves_old_surface_intact(tk_root, tmp_path):
                "children": [{"type": "exec"}]}
         with pytest.raises(DeclarativeSchemaError):
             app.update_declarative_tab("keep", bad, {})
-        assert len(app.notebook.tabs()) == 5
+        assert len(app.notebook.tabs()) == 6
         assert all(int(w.winfo_exists()) == 1 for w in old.widgets)
     finally:
         app.close()

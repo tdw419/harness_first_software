@@ -264,11 +264,11 @@ def test_set_rung_status_refuses_invalid(repo):
         set_rung_status(repo, "r1", "IN_PROGRESS")   # not a legal target
     with pytest.raises(FactoryTabError):
         set_rung_status(repo, "nope", "OPEN")        # unknown rung
-    with pytest.raises(FactoryTabError):
-        set_rung_status(repo, "r2", "OPEN")          # DRAFT -> OPEN: legal,
+    set_rung_status(repo, "r2", "OPEN")              # DRAFT -> OPEN is legal
     # ...so the three refusals above are real gates, not a broken reader
     q = json.loads(queue_bytes(repo).decode("utf-8"))
     assert q["rungs"]["r1"]["status"] == "LANDED"    # never mutated
+    assert q["rungs"]["r2"]["status"] == "OPEN"      # legal transition landed
 
 
 def test_register_escalation_confines_ticket_path(repo, tmp_path):
