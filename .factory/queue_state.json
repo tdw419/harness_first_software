@@ -23,23 +23,23 @@
       "difficulty": "mechanical"
     },
     "r5": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "ACP stdio JSON-RPC 2.0 Generator Transport",
       "ticket": ".factory/tickets/r5_acp_stdio_transport.md",
       "receipt": ".factory/receipts/r5_acp_stdio_transport.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T02:51:48.159193+00:00",
       "claimed_at": "2026-12-10T12:41:24.294672+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T12:56:21.341365+00:00",
+      "commit": "f5f6dc4",
       "files": [
+        "README.md",
+        "src/harness_first/gui/app.py",
+        "src/harness_first/gui/controller.py",
+        "src/harness_first/gui/settings.py",
         "src/harness_first/pipeline/acp.py",
         "src/harness_first/pipeline/llm.py",
-        "src/harness_first/gui/settings.py",
-        "src/harness_first/gui/controller.py",
-        "src/harness_first/gui/app.py",
-        "tests/test_acp_generator.py",
-        "README.md"
+        "tests/test_acp_generator.py"
       ],
       "difficulty": "medium"
     },
