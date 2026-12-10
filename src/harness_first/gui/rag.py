@@ -19,6 +19,8 @@ import os
 import shlex
 import sqlite3
 import subprocess
+import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -142,48 +144,59 @@ def search(query_cmd: str, query: str, *, domain: str = "",
     """Run ``query.py --json`` as plain argv (never a shell). stdout and
     stderr are captured separately — import/torch warnings land on
     stderr and never corrupt the JSON. ``cancel`` is a cooperative
-    threading.Event checked while waiting; on cancel the child is killed."""
+    threading.Event checked while waiting; on cancel the child is killed.
+    Output goes to temp FILES, not pipes — a chatty query.py filling a
+    pipe buffer (>64 KB) would otherwise deadlock the poll loop. The
+    timeout_s deadline is enforced whether or not cancel is provided."""
     if not query_cmd.strip():
         raise RagError("no query command configured")
     if not query.strip():
         raise RagError("empty query")
     argv = shlex.split(query_cmd)          # split BEFORE substitution
-    argv += [query, "--json", "--limit", str(max(1, int(limit)))]
+    argv += ["--json", "--limit", str(max(1, int(limit)))]
     if domain.strip():
         argv += ["--domain", domain.strip()]
     if maturity.strip():
         argv += ["--maturity", maturity.strip()]
+    # query LAST, after -- — argparse can never misread a leading-dash
+    # query like "-p flag broken" as a flag
+    argv += ["--", query]
     env = dict(os.environ)
     if cpu_only:
         env["CUDA_VISIBLE_DEVICES"] = ""
-    try:
-        proc = subprocess.Popen(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=env, stdin=subprocess.DEVNULL)
-    except OSError as exc:
-        raise RagError(f"query command failed to start: {exc}") from exc
-    try:
-        if cancel is not None:
-            while proc.poll() is None:
-                if cancel.is_set():
+    with tempfile.TemporaryFile() as out_f, \
+         tempfile.TemporaryFile() as err_f:
+        try:
+            proc = subprocess.Popen(
+                argv, stdout=out_f, stderr=err_f,
+                env=env, stdin=subprocess.DEVNULL)
+        except OSError as exc:
+            raise RagError(f"query command failed to start: {exc}") from exc
+        deadline = time.monotonic() + timeout_s
+        try:
+            while True:
+                rc = proc.poll()
+                if rc is not None:
+                    break
+                if cancel is not None and cancel.is_set():
                     proc.kill()
                     raise RagError("search cancelled")
-                try:
-                    proc.wait(timeout=0.2)
-                except subprocess.TimeoutExpired:
-                    pass   # normal poll tick — keep checking cancel
-            rc = proc.returncode
-        else:
-            rc = proc.wait(timeout=timeout_s)
-    except subprocess.TimeoutExpired as exc:
-        proc.kill()
-        raise RagError(f"query timed out after {timeout_s:.0f}s") from exc
-    out, err = proc.communicate()
+                if time.monotonic() > deadline:
+                    proc.kill()
+                    raise RagError(
+                        f"query timed out after {timeout_s:.0f}s")
+                time.sleep(0.1)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+        out_f.seek(0)
+        raw = out_f.read()
+        err_f.seek(0)
+        err = err_f.read().decode("utf-8", "replace").strip()
     if rc != 0:
-        detail = (err or b"").decode("utf-8", "replace").strip()[-300:]
-        raise RagError(f"query exited rc={rc}: {detail}")
+        raise RagError(f"query exited rc={rc}: {err[-300:]}")
     try:
-        data = json.loads(out.decode("utf-8", "replace"))
+        data = json.loads(raw.decode("utf-8", "replace"))
     except json.JSONDecodeError as exc:
         raise RagError(
             "query output was not valid JSON (stdout/stderr crossed?)"

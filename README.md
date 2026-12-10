@@ -296,6 +296,21 @@ law: RAG supplies PRIOR ART, never VERDICTS — the tests decide. A
 visible "attached prior art: N docs" bar on Diagnose shows what is
 riding along. Live-verified against a real 5k-doc RAG db.
 
+### SEARCH/REPLACE patches (count == 1)
+
+Alongside unified diffs, the ```patch block may carry per-file
+sections: `FILE: <path>`, `SEARCH:` (the exact existing text — it must
+occur EXACTLY once in the file), `REPLACE:` (the new text). Match
+counts of 0 or >1 are hard failures that name the file and the count,
+so ambiguous SEARCH text can never silently patch the wrong site. A
+section with no SEARCH: marker is a full-file rewrite — legal only for
+short files (≤60 lines) or new files. This format directly boosts
+local-model solve rates: small models that mangle hunk context can
+still copy two exact snippets. The apply ladder dispatches on the
+format before diff-header canonicalization (REPLACE bodies may contain
+`--- ` lines), and both verifier worktree and pipeline landing accept
+it. The generator prompt teaches both formats.
+
 ## Generator–Gate: any harness proposes, the gate decides
 
 The CLI generator support formalizes the split this whole repo is built

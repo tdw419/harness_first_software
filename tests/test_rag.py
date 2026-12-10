@@ -130,20 +130,29 @@ def test_search_parses_json_and_ignores_stderr_noise(tmp_path):
 
 
 def test_search_appends_flags_as_separate_argv(tmp_path):
-    seen: dict = {}
-
     body = (
         "import sys, json\n"
         "print(json.dumps(sys.argv[1:]))\n"
     )
     argv = search(_fake_query(tmp_path, body), "my query with spaces",
                   domain="research_library", maturity="core", limit=3)
-    # query with spaces arrived as ONE argv item; flags appended after
-    assert argv[0] == "my query with spaces"
-    assert argv[1] == "--json"
-    assert argv[2:4] == ["--limit", "3"]
-    assert argv[4:6] == ["--domain", "research_library"]
-    assert argv[6:8] == ["--maturity", "core"]
+    # flags appended as separate argv items; query LAST, after --
+    assert argv[0] == "--json"
+    assert argv[1:3] == ["--limit", "3"]
+    assert argv[3:5] == ["--domain", "research_library"]
+    assert argv[5:7] == ["--maturity", "core"]
+    assert argv[7] == "--"
+    assert argv[8] == "my query with spaces"
+
+
+def test_search_leading_dash_query_not_parsed_as_flag(tmp_path):
+    body = (
+        "import sys, json\n"
+        "print(json.dumps(sys.argv[1:]))\n"
+    )
+    argv = search(_fake_query(tmp_path, body), "-p flag broken")
+    assert argv[-1] == "-p flag broken"
+    assert "-p" not in argv[:-1]
 
 
 def test_search_never_spawns_a_shell(tmp_path):
@@ -203,6 +212,27 @@ def test_search_empty_inputs_rejected(tmp_path):
         search("", "q")
     with pytest.raises(RagError, match="empty query"):
         search(_fake_query(tmp_path, "print(1)"), "   ")
+
+
+def test_search_large_output_cannot_deadlock(tmp_path):
+    # >64 KB of stdout with a cancel event provided — PIPE buffers would
+    # deadlock the poll loop; temp files must not
+    body = (
+        "import sys, json\n"
+        "print(json.dumps([{'file': 'big.txt', 'content': 'x' * 200000,"
+        " 'similarity': 0.5}]))\n"
+    )
+    docs = search(_fake_query(tmp_path, body), "big output",
+                  cancel=threading.Event())
+    assert len(docs) == 1
+    assert len(docs[0]["content"]) == 200000
+
+
+def test_search_timeout_enforced_even_with_cancel_event(tmp_path):
+    body = "import time\ntime.sleep(10)\n"
+    with pytest.raises(RagError, match="timed out after 1s"):
+        search(_fake_query(tmp_path, body), "hung query",
+               cancel=threading.Event(), timeout_s=1.0)
 
 
 # -- prior art formatting --------------------------------------------------------
