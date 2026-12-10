@@ -38,6 +38,7 @@ import errno
 import json
 import os
 import platform
+import stat
 import struct
 import sys
 
@@ -54,8 +55,11 @@ LL_RULE_PATH_BUNDLED_FD = 1
 _FS_ABI1 = [0x001, 0x002, 0x004, 0x008, 0x010, 0x020, 0x040,
             0x080, 0x100, 0x200, 0x400, 0x800, 0x1000]   # EXECUTE..DELETE
 _FS_REFER = 0x2000          # ABI 2
-_FS_TRUNCATE = 0x4000       # ABI 2
-_FS_IOCTL_DEV = 0x8000      # ABI 3
+_FS_TRUNCATE = 0x4000       # ABI 3
+_FS_IOCTL_DEV = 0x8000      # ABI 5
+# Access bits valid on non-directory inodes (files, char devs like /dev/null).
+# Directory-only bits (READ_DIR, REMOVE_*, MAKE_*, REFER) fail EINVAL on files.
+_FS_FILE_ONLY = 0x001 | 0x002 | 0x004 | _FS_TRUNCATE | _FS_IOCTL_DEV
 
 # handled_access_net bits (ABI 4) — SEPARATE bit space from fs
 _NET_BIND_TCP = 1 << 0
@@ -71,9 +75,11 @@ _READ_FILE = 0x004
 def _fs_mask(abi: int) -> int:
     bits = list(_FS_ABI1)
     if abi >= 2:
-        bits += [_FS_REFER, _FS_TRUNCATE]
+        bits.append(_FS_REFER)
     if abi >= 3:
-        bits += [_FS_IOCTL_DEV]
+        bits.append(_FS_TRUNCATE)
+    if abi >= 5:
+        bits.append(_FS_IOCTL_DEV)
     return sum(bits)
 
 
@@ -109,6 +115,8 @@ def _pack_rule(parent_fd: int, access: int) -> bytes:
 def _add_rule(libc, ruleset_fd: int, path: str, access: int) -> None:
     pfd = os.open(path, os.O_PATH | os.O_CLOEXEC)
     try:
+        if not stat.S_ISDIR(os.fstat(pfd).st_mode):
+            access &= _FS_FILE_ONLY
         rule = _pack_rule(pfd, access)
         rc = _syscall(libc, SYS_LL_ADD_RULE, ctypes.c_long(ruleset_fd),
                       ctypes.c_long(LL_RULE_PATH_BUNDLED_FD),
@@ -159,6 +167,14 @@ def _build_ruleset(libc, spec: dict, abi: int, full: bool, with_net: bool):
             _add_rule(libc, fd, path, ro_mask)
         for path in spec.get("rw", []):
             _add_rule(libc, fd, path, rw_mask)
+        if full and os.path.exists("/dev/null"):
+            # The POSIX bit bucket is always writable under the full
+            # tier: pytest >= 9 (LoggingPlugin's default log-file
+            # handler) and countless POSIX tools open it O_WRONLY at
+            # startup. Writing to /dev/null discards the bytes, so it
+            # grants no read/write access to real state; _add_rule strips
+            # directory-only bits automatically on non-directory inodes.
+            _add_rule(libc, fd, "/dev/null", rw_mask)
     except OSError as exc:
         os.close(fd)
         return None, f"add_rule failed ({exc})"
