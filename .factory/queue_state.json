@@ -154,15 +154,15 @@
       "difficulty": "medium"
     },
     "r12": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Distillation Corpus Exporter UI (Background Export + 0600 Output Picker)",
       "ticket": ".factory/tickets/r12_gui_export_ui.md",
       "receipt": ".factory/receipts/r12_gui_export_ui.md",
       "claimed_by": "builder",
       "opened": "2026-12-10T16:05:13.789180+00:00",
       "claimed_at": "2026-12-10T17:03:33.260692+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T17:08:19.668091+00:00",
+      "commit": "8b6b3ccc0fa44c8432064b2704107ebe87da185c",
       "files": [
         "src/harness_first/gui/app.py",
         "tests/test_gui_export_ui.py",
