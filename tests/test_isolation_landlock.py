@@ -94,6 +94,25 @@ def test_ro_allowlist_readable_writes_not_confirmed(tmp_path):
 
 
 @LL
+def test_full_tier_allows_devnull_bit_bucket(tmp_path):
+    """/dev/null is the POSIX bit bucket: pytest >= 9 opens it O_WRONLY
+    at configure time (LoggingPlugin's default log-file handler), so a
+    full-tier sandbox that cannot write it breaks every confined
+    pytest run. Writes to /dev/null leak nothing — the kernel must
+    allow them even with an empty rw allowlist."""
+    spec = _landlock_spec(ro=["/"], rw=[], net=False,
+                          scopes=False, tier="full")
+    child = (
+        "with open('/dev/null', 'w') as fh:\n"
+        "    fh.write('bit bucket')\n"
+        "print('DEVNULL_WRITE_OK')\n"
+    )
+    proc = _run(landlock_shim_cmd(spec, ["python3", "-c", child]))
+    assert proc.returncode == 0, proc.stderr[-300:]
+    assert "DEVNULL_WRITE_OK" in proc.stdout
+
+
+@LL
 def test_full_tier_confines_writes_two_state(tmp_path):
     """r4b TWO-STATE gate on the ``full`` tier: writes INSIDE the rw
     allowlist succeed (non-zero activity), writes OUTSIDE it (a ro-only
