@@ -171,15 +171,15 @@
       "difficulty": "medium"
     },
     "r13": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Real-Server ACP Handshake Probe and Wire Conformance Gate",
       "ticket": ".factory/tickets/r13_acp_conformance_probe.md",
       "receipt": ".factory/receipts/r13_acp_conformance_probe.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-10T16:05:13.831400+00:00",
       "claimed_at": "2026-12-10T17:36:00+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-10T17:55:00+00:00",
+      "commit": "724bb89",
       "files": [
         "src/harness_first/pipeline/acp.py",
         "tests/test_acp_conformance.py",
