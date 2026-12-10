@@ -65,16 +65,40 @@ prompt-injection containment).
 `SubprocessSandbox` probes an isolation ladder and reports what it
 ACHIEVED in every result (`SandboxResult.isolation`):
 
-| level         | mechanism                                            |
-|---------------|------------------------------------------------------|
-| `bwrap`       | full namespace confinement (bubblewrap)              |
-| `unshare_net` | user + network namespace confinement                 |
-| `plain`       | stripped env + rlimits + timeout-kill + capability-only API |
+| level             | mechanism                                            |
+|-------------------|------------------------------------------------------|
+| `landlock_fs_tcp` | kernel Landlock: fs read-allowlist + tcp connect/bind deny |
+| `bwrap`           | full namespace confinement (bubblewrap)              |
+| `unshare_net`     | user + network namespace confinement                 |
+| `plain`           | stripped env + rlimits + timeout-kill + capability-only API |
 
-Measured on this host (2026-12-09): `plain`. bubblewrap and unshare are
-installed, but AppArmor blocks unprivileged user namespaces
-(`apparmor_restrict_unprivileged_userns=1`), so both wrappers fail their
-probe and the ladder falls through. `plain` gives:
+Measured on this host (2026-12-09): `landlock_fs_tcp` (r4). Landlock
+enforcement is **live-probed, never assumed**: before advertising the
+level, a child shim (`common/_landlock_exec.py`) runs `/bin/true` under
+`PR_SET_NO_NEW_PRIVS` + `landlock_restrict_self` and only a successful
+enforcement run promotes the ladder. What the kernel accepted is
+reported verbatim in every proof card:
+
+```
+net_isolation: landlock_fs_tcp (reads confined to allowlist + tcp
+connect/bind denied; writes NOT confined — kernel add_rule limits,
+abi 15)
+```
+
+That honesty is a law, not a disclaimer: this host's Landlock accepts
+only `READ_FILE` rules (every other access bit fails `landlock_add_rule`)
+and requires the ruleset fd in slot 3 / path fd in slot 4 — all probed
+empirically and encoded in the shim, with a `full` tier kept first for
+mainline kernels. TCP blocking needs zero rules: handled
+`BIND_TCP|CONNECT_TCP` with an empty net ruleset denies connect() at the
+kernel level. The verifier gates run under this tier with read-only
+`/`, read-write only the throwaway worktree + temp HOME (+ X11 socket
+when display passthrough is on).
+
+The extension sandbox ladder (`SubprocessSandbox`) reports the same
+truth: on hosts where bubblewrap/unshare probes fail (AppArmor blocks
+unprivileged user namespaces here,
+`apparmor_restrict_unprivileged_userns=1`), it still gives:
 
 - `RLIMIT_AS` (default 256 MB), `RLIMIT_CPU`, `RLIMIT_NPROC=16`,
   `RLIMIT_FSIZE=1 MB`, `RLIMIT_NOFILE=64` — enforced in-child
@@ -150,6 +174,7 @@ src/harness_first/
     runner_stub.py    standalone child runner (rlimits + ctx)
   common/
     isolation.py      shared isolation ladder probe + wrapper (single truth)
+    _landlock_exec.py child-side Landlock shim (r4): NNP + restrict + exec
   pipeline/          self-diagnosing / self-patching (Phase-Q pattern)
     receipt.py        deny-by-default BugReceipt + recursive redaction
     proposal.py       two-block contract + AST reward-hacking ban

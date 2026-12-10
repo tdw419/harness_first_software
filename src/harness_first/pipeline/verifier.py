@@ -34,11 +34,30 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..common.isolation import IsolationLevel, probe, wrap_cmd
+from ..common.isolation import (
+    IsolationLevel,
+    landlock_caps,
+    probe,
+    wrap_cmd,
+)
 from .patchapply import apply_patch
 from .proposal import Proposal
 
 NET_ISOLATION = "net_isolation"
+
+
+def _net_isolation_label(level) -> str:
+    """Honest confinement label for proof cards — the level name plus,
+    for landlock, exactly what the kernel accepted on THIS host."""
+    if level is not IsolationLevel.LANDLOCK:
+        return level.value
+    caps = landlock_caps()
+    if caps.get("mode") == "full":
+        return ("landlock_fs_tcp (full fs rw/ro allowlists + tcp "
+                "connect/bind denied)")
+    return ("landlock_fs_tcp (reads confined to allowlist + tcp "
+            "connect/bind denied; writes NOT confined — kernel add_rule "
+            f"limits, abi {caps.get('abi')})")
 
 
 class VerificationError(RuntimeError):
@@ -96,6 +115,7 @@ class WorktreeVerifier:
         self.log = log
         self.pass_display = pass_display
         self.net_level = probe(allow_net=False)
+        self.net_isolation = _net_isolation_label(self.net_level)
 
     def _autodetect_python(self) -> str:
         """The target repo's own .venv wins: harness_first's interpreter
@@ -110,7 +130,7 @@ class WorktreeVerifier:
         self._git(["worktree", "prune"])   # sweep prior-crash residue FIRST
         wt = Path(tempfile.mkdtemp(prefix="hfs_verify_"))
         result = VerificationResult(
-            ok=False, net_isolation=self.net_level.value, worktree_path=str(wt)
+            ok=False, net_isolation=self.net_isolation, worktree_path=str(wt)
         )
         try:
             self._git(["worktree", "add", "--detach", str(wt), "HEAD"])
@@ -216,8 +236,17 @@ class WorktreeVerifier:
 
     def _pytest(self, wt: Path, targets: tuple[str, ...]) -> tuple[int | None, str]:
         cmd = [self.python, "-m", "pytest", "-x", "-q", *targets]
-        cmd = wrap_cmd(self.net_level, cmd, allow_net=False)
         tmp_home = tempfile.mkdtemp(prefix="hfs_home_")
+        # landlock: kernel-enforced FS confinement — the whole host is
+        # read-only except the worktree, the tmp home, and (for display
+        # passthrough) the X11 sockets; TCP connect/bind is denied.
+        # scopes off when X11 is passed: X can ride abstract sockets.
+        rw = [str(wt), tmp_home]
+        if self.pass_display:
+            rw.append("/tmp/.X11-unix")
+        cmd = wrap_cmd(self.net_level, cmd, allow_net=False,
+                       ro_paths=["/"], rw_paths=rw,
+                       scopes=not self.pass_display)
         env = {  # ALLOWLIST — never inherit the host environment
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
             "HOME": tmp_home,

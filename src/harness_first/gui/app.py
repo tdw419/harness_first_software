@@ -1206,6 +1206,10 @@ class HarnessGui:
             return
         self._closed = True
         self._cancel.set()
+        for key in list(self._mounted_tabs):
+            # organ teardown also cancels mounted_after() jobs — needed
+            # on borrowed Tk roots where nothing else would
+            self.unmount_tab(key)
         for job in list(self._after_jobs):
             try:
                 self.root.after_cancel(job)

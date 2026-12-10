@@ -26,7 +26,10 @@ def test_good_proposal_passes_all_three_gates(repo, verifier):
     assert [g.gate for g in result.gates] == ["red", "green", "suite"]
     assert all(g.passed for g in result.gates)
     assert result.gates[0].rc == 1          # RED means rc EXACTLY 1
-    assert result.net_isolation in ("plain", "bwrap", "unshare_net")
+    # honest confinement label: a known level name (landlock carries a
+    # live-probed caps suffix on this host)
+    assert result.net_isolation.split(" (")[0] in (
+        "landlock_fs_tcp", "bwrap", "unshare_net", "plain")
 
 
 def test_model_style_unprefixed_diff_passes_all_three_gates(repo, verifier):
