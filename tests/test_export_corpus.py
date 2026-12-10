@@ -58,6 +58,7 @@ def _write_jsonl(path, records):
 def _export(tmp_path, accepted_recs, rejected_recs=None, **kw):
     acc = tmp_path / "corpus.jsonl"
     rej = tmp_path / "rejected.jsonl"
+    acc.parent.mkdir(parents=True, exist_ok=True)
     _write_jsonl(acc, accepted_recs)
     if rejected_recs is not None:
         _write_jsonl(rej, rejected_recs)
@@ -111,7 +112,7 @@ def test_dpo_pairs_across_three_tasks(tmp_path):
     """Accepted + rejected sharing the same receipt pair into
     (prompt, chosen, rejected, failed_gate) triples across >=3 distinct
     tasks; an unpaired task (accepted only) is omitted cleanly."""
-    pairs, unpaired = [], []
+    pairs, rejs, unpaired = [], [], []
     for i in range(3):
         rec = _task(i, receipt={"task": i}, prompt=f"pp{i}", patch=f"good{i}")
         rec = {"timestamp": f"2026-12-10T00:0{i}:00+00:00", **rec}
@@ -119,14 +120,14 @@ def test_dpo_pairs_across_three_tasks(tmp_path):
         bad = {"timestamp": f"2026-12-10T00:1{i}:00+00:00",
                **_rejected_of(rec, failed_gate=f"gate{i}")}
         bad["receipt"] = {"task": i}
-        pairs.append(bad)
+        rejs.append(bad)
     lonely = {"timestamp": "2026-12-10T00:30:00+00:00",
               **_task(9, receipt={"task": 99}, prompt="solo", patch="solo-fix")}
     rejected_only = {"timestamp": "2026-12-10T00:31:00+00:00",
                      **_rejected_of(_task(8, receipt={"task": 88},
                                           prompt="ro", patch="ro-fix"),
                                     failed_gate="green")}
-    summary, out = _export(tmp_path, pairs + [lonely], [rejected_only])
+    summary, out = _export(tmp_path, pairs + [lonely], rejs + [rejected_only])
     rows = [json.loads(l) for l in (out / "dpo.jsonl").read_text().splitlines()]
     assert len(rows) == 3                      # one triple per task
     gates = {r["failed_gate"] for r in rows}

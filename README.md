@@ -395,6 +395,28 @@ full `proof_summary` — `chmod 0600`, append-only, and an `applied`
 event is stamped when you click Apply. Capture failures never break
 judging. Disable with `HFS_CORPUS=0`, redirect with `HFS_CORPUS_PATH`.
 
+## Distillation export: `harness-first-export`
+
+Turn the corpus into audited fine-tuning datasets (stdlib-only):
+
+```
+harness-first-export --out-dir ./distill [--applied-only]
+```
+
+Produces `sft.jsonl` (one deduplicated `(prompt, completion, applied,
+generator, scope)` row per unique accepted proposal, `applied` events
+joined back onto their referenced proposal), `dpo.jsonl` (one
+`(prompt, chosen, rejected, failed_gate)` preference triple per task
+where gate-passed and gate-failed attempts share the same receipt;
+unpaired tasks are omitted) and `summary.json` (counts, dedup
+removals, `scrubbed_count` from the redaction audit,
+`parse_warnings` for malformed/blank lines). Every exported field is
+run through the receipt redactor (home paths, Bearer tokens, URL
+credentials, API-key prefixes) and all three outputs are `chmod 0600`:
+prompts embed scoped repo source, so the split stays private like the
+corpus itself. `--applied-only` restricts the SFT split to patches you
+actually applied.
+
 ## Feedback layer: local rule memory (FTS5)
 
 Gate rejections and human discards are also written to a queryable
