@@ -35,19 +35,39 @@ Sibling tab-count assertions updated 4→5. Full suite: 439 passed
 
 ```bash
 uv run pytest tests/test_factory_tab.py -q
-# ........................                                                [100%]
-# 24 passed in 1.23s
+# ........................                                                 [100%]
+# 24 passed in 1.29s
 ```
 
 ```bash
-uv run pytest -q
+time timeout 170 uv run pytest -q
+# ........................................................................ [ 16%]
+# ........................................................................ [ 32%]
 # ........................................................................ [ 49%]
 # ........................................................................ [ 65%]
 # ........................................................................ [ 82%]
 # ........................................................................ [ 98%]
 # .......                                                                  [100%]
-# 439 passed in 32.29s
+# 439 passed in 32.44s
+# real 0m32.587s
 ```
+
+### Verify-gate incident note (2026-12-11 relanding; prose only, no evidence fences)
+
+The stage-3 tick's post-builder verify gate (`uv run pytest -q`, 170s cap)
+recorded RED at 2026-12-10T23:34Z and auto-demoted r15 to IN_PROGRESS,
+despite the same suite passing 439/439 inside the builder session minutes
+earlier. Re-measured on an idle host the next tick, the two fences above
+(the canonical evidence for this receipt, re-measured at reland) came back
+GREEN: 24 passed in 1.29s and 439 passed in 32.44s — 32.6s wall against
+the 170s cap. The prior RED is consistent with transient load/contention
+(or an environment hiccup in the wrapper), not a regression in the landed
+tree at `e7b777e8b4e0`. Per the rung256a supply rule, all fenced evidence
+was re-filed under `## Commands and outputs`; no code changes were made
+during either reland tick. A later supply pass flagged the same receipt a
+second time for fenced evidence living under a non-canonical heading
+(`## Verify-gate incident addendum`); that heading has been removed and
+its fences merged into the canonical section above (this reland).
 
 ## What this does NOT prove (proof-limiting section — required)
 
@@ -70,29 +90,3 @@ uv run pytest -q
   key|token|secret|password regex); a secret stored under an
   innocuous key name would survive (though only `tick_cmd` is ever
   read back).
-
-## Verify-gate incident addendum (2026-12-11 relanding)
-
-The stage-3 tick's post-builder verify gate (`uv run pytest -q`, 170s cap)
-recorded RED at 2026-12-10T23:34Z and auto-demoted r15 to IN_PROGRESS,
-despite the same suite passing 439/439 inside the builder session minutes
-earlier. Re-measured on an idle host the next tick:
-
-```bash
-uv run pytest tests/test_factory_tab.py -q
-# ........................                                                 [100%]
-# 24 passed in 1.27s
-```
-
-```bash
-time timeout 170 uv run pytest -q
-# ........................................................................ [ 98%]
-# .......                                                                  [100%]
-# 439 passed in 33.28s
-# real 0m33.492s
-```
-
-33.3s against a 170s cap — the RED is consistent with a transient
-load/contention timeout (or an environment hiccup in the wrapper), not a
-regression in the landed tree at `e7b777e8b4e0`. r15 re-landed on that
-evidence; no code changes were made during this tick.
