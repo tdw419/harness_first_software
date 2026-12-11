@@ -228,6 +228,43 @@
         "README.md"
       ],
       "difficulty": "medium"
+    },
+    "r16": {
+      "status": "DRAFT",
+      "title": "Out-of-Band Pytest Session Sentinel (Anti-os._exit Cheat Gate for RED, GREEN, SUITE)",
+      "ticket": ".factory/tickets/r16_verifier_sentinel.md",
+      "receipt": ".factory/receipts/r16_verifier_sentinel.md",
+      "claimed_by": null,
+      "opened": "2026-12-11T02:23:02.006705+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/pipeline/_sentinel_plugin.py",
+        "src/harness_first/pipeline/verifier.py",
+        "tests/test_verifier_sentinel.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r17": {
+      "status": "DRAFT",
+      "title": "Landlock NET_PORT Confinement and Plain-HTTP Egress Proxy (Generators / Tier 2)",
+      "ticket": ".factory/tickets/r17_landlock_egress_proxy.md",
+      "receipt": ".factory/receipts/r17_landlock_egress_proxy.md",
+      "claimed_by": null,
+      "opened": "2026-12-11T02:23:02.047259+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/common/_landlock_exec.py",
+        "src/harness_first/common/isolation.py",
+        "src/harness_first/common/egress_proxy.py",
+        "tests/test_egress_proxy.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
     }
   },
   "infra_notes": [
