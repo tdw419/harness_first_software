@@ -1,250 +1,250 @@
 {
- "lane": "harness_first",
- "charter": "Generator-Gate two-tier self-patching harness (stdlib-only core, kernel isolation, multi-transport generators)",
- "created": "2026-12-10T02:50:42.552178+00:00",
- "repo_head_at_lane_creation": "4df2e653d2a2",
- "rungs": {
-  "r4b": {
-   "status": "LANDED",
-   "title": "Fix Landlock ABI struct packing for full RW+RO+TCP+Scopes confinement",
-   "ticket": ".factory/tickets/r4b_landlock_abi_fix.md",
-   "receipt": ".factory/receipts/r4b_landlock_abi_fix.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T02:51:48.111041+00:00",
-   "claimed_at": "2026-12-10T02:54:33.183844+00:00",
-   "landed_at": "2026-12-10T03:17:26.884693+00:00",
-   "commit": "38ee19d",
-   "files": [
-    "src/harness_first/common/_landlock_exec.py",
-    "src/harness_first/common/isolation.py",
-    "tests/test_isolation_landlock.py",
-    "README.md"
-   ],
-   "difficulty": "mechanical"
+  "lane": "harness_first",
+  "charter": "Generator-Gate two-tier self-patching harness (stdlib-only core, kernel isolation, multi-transport generators)",
+  "created": "2026-12-10T02:50:42.552178+00:00",
+  "repo_head_at_lane_creation": "4df2e653d2a2",
+  "rungs": {
+    "r4b": {
+      "status": "LANDED",
+      "title": "Fix Landlock ABI struct packing for full RW+RO+TCP+Scopes confinement",
+      "ticket": ".factory/tickets/r4b_landlock_abi_fix.md",
+      "receipt": ".factory/receipts/r4b_landlock_abi_fix.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T02:51:48.111041+00:00",
+      "claimed_at": "2026-12-10T02:54:33.183844+00:00",
+      "landed_at": "2026-12-10T03:17:26.884693+00:00",
+      "commit": "38ee19d",
+      "files": [
+        "src/harness_first/common/_landlock_exec.py",
+        "src/harness_first/common/isolation.py",
+        "tests/test_isolation_landlock.py",
+        "README.md"
+      ],
+      "difficulty": "mechanical"
+    },
+    "r5": {
+      "status": "LANDED",
+      "title": "ACP stdio JSON-RPC 2.0 Generator Transport",
+      "ticket": ".factory/tickets/r5_acp_stdio_transport.md",
+      "receipt": ".factory/receipts/r5_acp_stdio_transport.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T02:51:48.159193+00:00",
+      "claimed_at": "2026-12-10T12:41:24.294672+00:00",
+      "landed_at": "2026-12-10T12:56:21.341365+00:00",
+      "commit": "f5f6dc4",
+      "files": [
+        "README.md",
+        "src/harness_first/gui/app.py",
+        "src/harness_first/gui/controller.py",
+        "src/harness_first/gui/settings.py",
+        "src/harness_first/pipeline/acp.py",
+        "src/harness_first/pipeline/llm.py",
+        "tests/test_acp_generator.py"
+      ],
+      "difficulty": "medium"
+    },
+    "r6": {
+      "status": "LANDED",
+      "title": "SQLite FTS5 Failure and Rule Memory",
+      "ticket": ".factory/tickets/r6_rule_memory_fts5.md",
+      "receipt": ".factory/receipts/r6_rule_memory_fts5.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T12:36:33.664434+00:00",
+      "claimed_at": "2026-12-10T13:04:30.017807+00:00",
+      "landed_at": "2026-12-10T13:12:45.291365+00:00",
+      "commit": "1ec0ed0",
+      "files": [
+        "src/harness_first/pipeline/memory.py",
+        "src/harness_first/gui/controller.py",
+        "tests/conftest.py",
+        "tests/test_rule_memory.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r7": {
+      "status": "LANDED",
+      "title": "stage_ticket() Escalation & Max-3 Bounded Retry Lock",
+      "ticket": ".factory/tickets/r7_stage_ticket_retry_lock.md",
+      "receipt": ".factory/receipts/r7_stage_ticket_retry_lock.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T12:36:33.704068+00:00",
+      "claimed_at": "2026-12-10T14:05:00+00:00",
+      "landed_at": "2026-12-10T13:40:50.955108+00:00",
+      "commit": "809baf2",
+      "files": [
+        "src/harness_first/pipeline/escalation.py",
+        "src/harness_first/gui/controller.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_stage_ticket.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r8": {
+      "status": "LANDED",
+      "title": "Zero-Restart Declarative UI Organ Prototype",
+      "ticket": ".factory/tickets/r8_declarative_ui_organ.md",
+      "receipt": ".factory/receipts/r8_declarative_ui_organ.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T12:36:33.743500+00:00",
+      "claimed_at": "2026-12-10T14:01:59.675592+00:00",
+      "landed_at": "2026-12-10T14:14:23.023400+00:00",
+      "commit": "f70a721",
+      "files": [
+        "src/harness_first/gui/declarative.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_declarative_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r9": {
+      "status": "LANDED",
+      "title": "Audited Distillation Dataset Exporter (SFT + DPO)",
+      "ticket": ".factory/tickets/r9_distillation_exporter.md",
+      "receipt": ".factory/receipts/r9_distillation_exporter.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T12:36:33.783155+00:00",
+      "claimed_at": "2026-12-10T14:35:00+00:00",
+      "landed_at": "2026-12-10T14:50:00+00:00",
+      "commit": "652d5f9",
+      "files": [
+        "src/harness_first/pipeline/export_corpus.py",
+        "pyproject.toml",
+        "tests/test_export_corpus.py",
+        "README.md"
+      ],
+      "difficulty": "mechanical"
+    },
+    "r10": {
+      "status": "LANDED",
+      "title": "Rule Memory UI in Diagnose Tab (Prior-Failures Panel + Record Discard)",
+      "ticket": ".factory/tickets/r10_gui_memory_ui.md",
+      "receipt": ".factory/receipts/r10_gui_memory_ui.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T16:05:13.704300+00:00",
+      "claimed_at": "2026-12-10T16:06:18+00:00",
+      "landed_at": "2026-12-10T16:20:00+00:00",
+      "commit": "cdbdc2a",
+      "files": [
+        "src/harness_first/gui/app.py",
+        "src/harness_first/pipeline/memory.py",
+        "tests/test_gui_memory_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r11": {
+      "status": "LANDED",
+      "title": "Declarative UI Organ Gallery and Live Hot-Swap Editor in GUI",
+      "ticket": ".factory/tickets/r11_gui_organ_gallery.md",
+      "receipt": ".factory/receipts/r11_gui_organ_gallery.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T16:05:13.747302+00:00",
+      "claimed_at": "2026-12-10T16:31:22.099872+00:00",
+      "landed_at": "2026-12-10T16:33:18.733841+00:00",
+      "commit": "f2bed8d",
+      "files": [
+        "src/harness_first/gui/declarative.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_gui_organ_gallery.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r12": {
+      "status": "LANDED",
+      "title": "Distillation Corpus Exporter UI (Background Export + 0600 Output Picker)",
+      "ticket": ".factory/tickets/r12_gui_export_ui.md",
+      "receipt": ".factory/receipts/r12_gui_export_ui.md",
+      "claimed_by": "builder",
+      "opened": "2026-12-10T16:05:13.789180+00:00",
+      "claimed_at": "2026-12-10T17:03:33.260692+00:00",
+      "landed_at": "2026-12-10T17:08:19.668091+00:00",
+      "commit": "8b6b3ccc0fa44c8432064b2704107ebe87da185c",
+      "files": [
+        "src/harness_first/gui/app.py",
+        "tests/test_gui_export_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r13": {
+      "status": "LANDED",
+      "title": "Real-Server ACP Handshake Probe and Wire Conformance Gate",
+      "ticket": ".factory/tickets/r13_acp_conformance_probe.md",
+      "receipt": ".factory/receipts/r13_acp_conformance_probe.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T16:05:13.831400+00:00",
+      "claimed_at": "2026-12-10T17:36:00+00:00",
+      "landed_at": "2026-12-10T17:55:00+00:00",
+      "commit": "724bb89",
+      "files": [
+        "src/harness_first/pipeline/acp.py",
+        "tests/test_acp_conformance.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r14": {
+      "status": "LANDED",
+      "title": "Pluggable Verifier Runner (pytest/cargo/custom) and .factory/tick.lock Apply Guard",
+      "ticket": ".factory/tickets/r14_pluggable_runner_tick_lock.md",
+      "receipt": ".factory/receipts/r14_pluggable_runner_tick_lock.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T17:18:39.053461+00:00",
+      "claimed_at": "2026-12-10T18:01:20+00:00",
+      "landed_at": "2026-12-10T18:22:30+00:00",
+      "commit": "9327cde",
+      "files": [
+        "src/harness_first/pipeline/verifier.py",
+        "src/harness_first/pipeline/pipeline.py",
+        "src/harness_first/gui/projects.py",
+        "src/harness_first/gui/controller.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_runner_and_tick_lock.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    },
+    "r15": {
+      "status": "LANDED",
+      "title": "Factory Tab Organ (.factory/ Inspector, Human Promotion Authority, Optional Tick Runner)",
+      "ticket": ".factory/tickets/r15_factory_tab_organ.md",
+      "receipt": ".factory/receipts/r15_factory_tab_organ.md",
+      "claimed_by": "hermes-glm",
+      "opened": "2026-12-10T23:18:22.935728+00:00",
+      "claimed_at": "2026-12-10T23:20:16.089029+00:00",
+      "landed_at": "2026-12-11T00:03:14.694030+00:00",
+      "commit": "e7b777e8b4e073ac3a3bf276e031576256cdeda1",
+      "files": [
+        "src/harness_first/gui/factory_tab.py",
+        "src/harness_first/gui/app.py",
+        "tests/test_factory_tab.py",
+        "tests/test_gui_app.py",
+        "tests/test_tab_mount.py",
+        "tests/test_declarative_ui.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
+    }
   },
-  "r5": {
-   "status": "LANDED",
-   "title": "ACP stdio JSON-RPC 2.0 Generator Transport",
-   "ticket": ".factory/tickets/r5_acp_stdio_transport.md",
-   "receipt": ".factory/receipts/r5_acp_stdio_transport.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T02:51:48.159193+00:00",
-   "claimed_at": "2026-12-10T12:41:24.294672+00:00",
-   "landed_at": "2026-12-10T12:56:21.341365+00:00",
-   "commit": "f5f6dc4",
-   "files": [
-    "README.md",
-    "src/harness_first/gui/app.py",
-    "src/harness_first/gui/controller.py",
-    "src/harness_first/gui/settings.py",
-    "src/harness_first/pipeline/acp.py",
-    "src/harness_first/pipeline/llm.py",
-    "tests/test_acp_generator.py"
-   ],
-   "difficulty": "medium"
-  },
-  "r6": {
-   "status": "LANDED",
-   "title": "SQLite FTS5 Failure and Rule Memory",
-   "ticket": ".factory/tickets/r6_rule_memory_fts5.md",
-   "receipt": ".factory/receipts/r6_rule_memory_fts5.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T12:36:33.664434+00:00",
-   "claimed_at": "2026-12-10T13:04:30.017807+00:00",
-   "landed_at": "2026-12-10T13:12:45.291365+00:00",
-   "commit": "1ec0ed0",
-   "files": [
-    "src/harness_first/pipeline/memory.py",
-    "src/harness_first/gui/controller.py",
-    "tests/conftest.py",
-    "tests/test_rule_memory.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r7": {
-   "status": "LANDED",
-   "title": "stage_ticket() Escalation & Max-3 Bounded Retry Lock",
-   "ticket": ".factory/tickets/r7_stage_ticket_retry_lock.md",
-   "receipt": ".factory/receipts/r7_stage_ticket_retry_lock.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T12:36:33.704068+00:00",
-   "claimed_at": "2026-12-10T14:05:00+00:00",
-   "landed_at": "2026-12-10T13:40:50.955108+00:00",
-   "commit": "809baf2",
-   "files": [
-    "src/harness_first/pipeline/escalation.py",
-    "src/harness_first/gui/controller.py",
-    "src/harness_first/gui/app.py",
-    "tests/test_stage_ticket.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r8": {
-   "status": "LANDED",
-   "title": "Zero-Restart Declarative UI Organ Prototype",
-   "ticket": ".factory/tickets/r8_declarative_ui_organ.md",
-   "receipt": ".factory/receipts/r8_declarative_ui_organ.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T12:36:33.743500+00:00",
-   "claimed_at": "2026-12-10T14:01:59.675592+00:00",
-   "landed_at": "2026-12-10T14:14:23.023400+00:00",
-   "commit": "f70a721",
-   "files": [
-    "src/harness_first/gui/declarative.py",
-    "src/harness_first/gui/app.py",
-    "tests/test_declarative_ui.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r9": {
-   "status": "LANDED",
-   "title": "Audited Distillation Dataset Exporter (SFT + DPO)",
-   "ticket": ".factory/tickets/r9_distillation_exporter.md",
-   "receipt": ".factory/receipts/r9_distillation_exporter.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T12:36:33.783155+00:00",
-   "claimed_at": "2026-12-10T14:35:00+00:00",
-   "landed_at": "2026-12-10T14:50:00+00:00",
-   "commit": "652d5f9",
-   "files": [
-    "src/harness_first/pipeline/export_corpus.py",
-    "pyproject.toml",
-    "tests/test_export_corpus.py",
-    "README.md"
-   ],
-   "difficulty": "mechanical"
-  },
-  "r10": {
-   "status": "LANDED",
-   "title": "Rule Memory UI in Diagnose Tab (Prior-Failures Panel + Record Discard)",
-   "ticket": ".factory/tickets/r10_gui_memory_ui.md",
-   "receipt": ".factory/receipts/r10_gui_memory_ui.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T16:05:13.704300+00:00",
-   "claimed_at": "2026-12-10T16:06:18+00:00",
-   "landed_at": "2026-12-10T16:20:00+00:00",
-   "commit": "cdbdc2a",
-   "files": [
-    "src/harness_first/gui/app.py",
-    "src/harness_first/pipeline/memory.py",
-    "tests/test_gui_memory_ui.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r11": {
-   "status": "LANDED",
-   "title": "Declarative UI Organ Gallery and Live Hot-Swap Editor in GUI",
-   "ticket": ".factory/tickets/r11_gui_organ_gallery.md",
-   "receipt": ".factory/receipts/r11_gui_organ_gallery.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T16:05:13.747302+00:00",
-   "claimed_at": "2026-12-10T16:31:22.099872+00:00",
-   "landed_at": "2026-12-10T16:33:18.733841+00:00",
-   "commit": "f2bed8d",
-   "files": [
-    "src/harness_first/gui/declarative.py",
-    "src/harness_first/gui/app.py",
-    "tests/test_gui_organ_gallery.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r12": {
-   "status": "LANDED",
-   "title": "Distillation Corpus Exporter UI (Background Export + 0600 Output Picker)",
-   "ticket": ".factory/tickets/r12_gui_export_ui.md",
-   "receipt": ".factory/receipts/r12_gui_export_ui.md",
-   "claimed_by": "builder",
-   "opened": "2026-12-10T16:05:13.789180+00:00",
-   "claimed_at": "2026-12-10T17:03:33.260692+00:00",
-   "landed_at": "2026-12-10T17:08:19.668091+00:00",
-   "commit": "8b6b3ccc0fa44c8432064b2704107ebe87da185c",
-   "files": [
-    "src/harness_first/gui/app.py",
-    "tests/test_gui_export_ui.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r13": {
-   "status": "LANDED",
-   "title": "Real-Server ACP Handshake Probe and Wire Conformance Gate",
-   "ticket": ".factory/tickets/r13_acp_conformance_probe.md",
-   "receipt": ".factory/receipts/r13_acp_conformance_probe.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T16:05:13.831400+00:00",
-   "claimed_at": "2026-12-10T17:36:00+00:00",
-   "landed_at": "2026-12-10T17:55:00+00:00",
-   "commit": "724bb89",
-   "files": [
-    "src/harness_first/pipeline/acp.py",
-    "tests/test_acp_conformance.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r14": {
-   "status": "LANDED",
-   "title": "Pluggable Verifier Runner (pytest/cargo/custom) and .factory/tick.lock Apply Guard",
-   "ticket": ".factory/tickets/r14_pluggable_runner_tick_lock.md",
-   "receipt": ".factory/receipts/r14_pluggable_runner_tick_lock.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T17:18:39.053461+00:00",
-   "claimed_at": "2026-12-10T18:01:20+00:00",
-   "landed_at": "2026-12-10T18:22:30+00:00",
-   "commit": "9327cde",
-   "files": [
-    "src/harness_first/pipeline/verifier.py",
-    "src/harness_first/pipeline/pipeline.py",
-    "src/harness_first/gui/projects.py",
-    "src/harness_first/gui/controller.py",
-    "src/harness_first/gui/app.py",
-    "tests/test_runner_and_tick_lock.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  },
-  "r15": {
-   "status": "LANDED",
-   "title": "Factory Tab Organ (.factory/ Inspector, Human Promotion Authority, Optional Tick Runner)",
-   "ticket": ".factory/tickets/r15_factory_tab_organ.md",
-   "receipt": ".factory/receipts/r15_factory_tab_organ.md",
-   "claimed_by": "hermes-glm",
-   "opened": "2026-12-10T23:18:22.935728+00:00",
-   "claimed_at": "2026-12-10T23:20:16.089029+00:00",
-   "landed_at": "2026-12-10T23:32:45.041945+00:00",
-   "commit": "9898c6072647492e03913f49015996a2fdcfed3c",
-   "files": [
-    "src/harness_first/gui/factory_tab.py",
-    "src/harness_first/gui/app.py",
-    "tests/test_factory_tab.py",
-    "tests/test_gui_app.py",
-    "tests/test_tab_mount.py",
-    "tests/test_declarative_ui.py",
-    "README.md"
-   ],
-   "difficulty": "medium"
-  }
- },
- "infra_notes": [
-  "r14: pluggable runner (pytest/cargo/custom) + tick.lock Apply guard LANDED at 9327cde (415 passed; live Rust workspace end-to-end still unproven \u2014 see receipt)"
- ],
- "rules": [
-  "one ticket at a time; claim by setting claimed_by + updating queue_state.json in the same commit as the work",
-  "RED-first gates: the negative leg must be shown RED before the fix is trusted",
-  "receipt per ticket; the receipt states what PASS does NOT prove; every command fence outside the repository root begins with an explicit `cd <path>`",
-  "dependency pins frozen unless a ticket explicitly upgrades them with a receipt",
-  "PRE-EXISTING FAILURES: isolate and enumerate them in a dedicated, named baseline before evaluating new gates; exclude each by name so every gate measures only this rung's changes",
-  "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) \u2014 a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
-  "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed \u2014 additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
-  "COMMIT PER SUB-STEP: commit each finished sub-step as it completes (work + queue/log updates together) so any cap or stall loses at most the current sub-step; keep the tree clean between logical units",
-  "GATE TIMEOUTS: every gate command runs under an explicit timeout below the scheduler's kill threshold; a suite that genuinely needs longer runs backgrounded with a polled log file",
-  "COMMIT SCOPE: enumerate exact paths per commit; stage strictly by explicit filename; out-of-scope dirty files only in a separate commit naming provenance",
-  "PUBLIC REPO HYGIENE: never write private local paths (/home/<user>/...), private project names, or secrets into code, tests, tickets, or receipts",
-  "STDLIB-ONLY CORE: src/harness_first/ must not add third-party runtime dependencies; keep pyproject.toml runtime dependencies empty"
- ]
+  "infra_notes": [
+    "r14: pluggable runner (pytest/cargo/custom) + tick.lock Apply guard LANDED at 9327cde (415 passed; live Rust workspace end-to-end still unproven \u2014 see receipt)"
+  ],
+  "rules": [
+    "one ticket at a time; claim by setting claimed_by + updating queue_state.json in the same commit as the work",
+    "RED-first gates: the negative leg must be shown RED before the fix is trusted",
+    "receipt per ticket; the receipt states what PASS does NOT prove; every command fence outside the repository root begins with an explicit `cd <path>`",
+    "dependency pins frozen unless a ticket explicitly upgrades them with a receipt",
+    "PRE-EXISTING FAILURES: isolate and enumerate them in a dedicated, named baseline before evaluating new gates; exclude each by name so every gate measures only this rung's changes",
+    "WAKE DISCIPLINE: every tick ENDS with a commit, even a decisions-only one (append an infra_notes line if nothing else landed) \u2014 a tick that commits nothing leaves the digest unchanged, the next tick is silently suppressed, and the lane dies at its first idle tick",
+    "PACKAGE INSTALLS (operator pre-approval): on a measured missing-dependency wall, record an ASK entry (exact packages + measured reason) in the same commit and proceed \u2014 additive installs only, nothing touching repo/git state; non-additive or uncertain needs: record the ask and end the tick",
+    "COMMIT PER SUB-STEP: commit each finished sub-step as it completes (work + queue/log updates together) so any cap or stall loses at most the current sub-step; keep the tree clean between logical units",
+    "GATE TIMEOUTS: every gate command runs under an explicit timeout below the scheduler's kill threshold; a suite that genuinely needs longer runs backgrounded with a polled log file",
+    "COMMIT SCOPE: enumerate exact paths per commit; stage strictly by explicit filename; out-of-scope dirty files only in a separate commit naming provenance",
+    "PUBLIC REPO HYGIENE: never write private local paths (/home/<user>/...), private project names, or secrets into code, tests, tickets, or receipts",
+    "STDLIB-ONLY CORE: src/harness_first/ must not add third-party runtime dependencies; keep pyproject.toml runtime dependencies empty"
+  ]
 }

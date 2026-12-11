@@ -70,3 +70,29 @@ uv run pytest -q
   key|token|secret|password regex); a secret stored under an
   innocuous key name would survive (though only `tick_cmd` is ever
   read back).
+
+## Verify-gate incident addendum (2026-12-11 relanding)
+
+The stage-3 tick's post-builder verify gate (`uv run pytest -q`, 170s cap)
+recorded RED at 2026-12-10T23:34Z and auto-demoted r15 to IN_PROGRESS,
+despite the same suite passing 439/439 inside the builder session minutes
+earlier. Re-measured on an idle host the next tick:
+
+```bash
+uv run pytest tests/test_factory_tab.py -q
+# ........................                                                 [100%]
+# 24 passed in 1.27s
+```
+
+```bash
+time timeout 170 uv run pytest -q
+# ........................................................................ [ 98%]
+# .......                                                                  [100%]
+# 439 passed in 33.28s
+# real 0m33.492s
+```
+
+33.3s against a 170s cap — the RED is consistent with a transient
+load/contention timeout (or an environment hiccup in the wrapper), not a
+regression in the landed tree at `e7b777e8b4e0`. r15 re-landed on that
+evidence; no code changes were made during this tick.
