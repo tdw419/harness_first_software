@@ -19,13 +19,14 @@ In our local RTX 5090 benchmark using the **Perturbation Paradigm (`PairRecord/v
 |---|---|---:|---:|
 | **In-Distribution (MiniBench)** | Canonical vs. minimally perturbed syllogisms (synthetic tokens) | **100.0%** | 29.2% strict / 76.7% *(rescued parsing)* |
 | **Lexical OOD (unseen English words)** | Same grammar and logic, brand-new real English nouns never seen in training | **98.53%** | 18.3% strict / 69.2% *(rescued parsing)* |
-| **Structural OOD (unseen depth)** | Same grammar, deeper hop chains (L11–L12, oracle-verified) | *PENDING* | *PENDING* |
+| **Structural OOD (unseen depth)** | Same grammar, deeper hop chains (L11–L12, oracle-verified) | **96.17%** (L11 99.67 / L12 92.67) | 28.5% strict / 56.3% *(rescued floor, truncation-penalized)* |
 
 *Scoring regimes: **strict** = Sophontic's own `PairRecord/v1` parser (`parse_failures` count as incorrect — qwen answers in lowercase prose, which the canonical-label contract rejects); **rescued** = diagnostic post-hoc parse (markdown-stripped, case-folded, last verdict token) reported separately and never substituted for strict numbers. Receipts: `~/.hermes/cache/scratch/sophontic-eval/PROBE_RECEIPT.md`.*
 
 ### What this result proves (and does not prove yet)
 - **Proven:** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every content word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence**, proving a 652 MB local model can learn real **variable binding and dependency tracking**.
-- **Not yet proven (pending Structural OOD):** Whether that 124M checkpoint generalizes beyond its **trained hop depth** (L10 → L11–L12). Note the axis tests *depth*, not phrasings — a **grammar-shift** axis (unseen sentence styles / `sileod` rule families) has **not been run** and remains the biggest open question.
+- **Measured (Depth OOD, 2026-12-12):** The checkpoint holds **96.17%** on untrained hop depths (L11 99.67%, degrading gracefully to 92.67% at L12, hops 14–16, oracle-verified fixtures). Meanwhile qwen degrades monotonically on the same fixtures even with format-rescued parsing (76.7% → 69.2% → ≤56.3%, truncation-penalized floor).
+- **Not yet proven:** The **grammar-shift axis** (unseen sentence styles / `sileod` rule families) has **not been run** and remains the decisive falsification before committing a roadmap to this checkpoint.
 - **Also open:** how the 124M compares to stronger instruct models that emit canonical labels (qwen's strict numbers here are heavily format-penalized; its rescued floor is the honest capability number).
 - **Why it matters either way:** Even if it only fires on canonical grammar, a **652 MB** model fits permanently in laptop GPU VRAM alongside Ollama and desktop workloads — giving you a fast, local **"Logic Judge"** when paired with an LLM front-door/back-door.
 
