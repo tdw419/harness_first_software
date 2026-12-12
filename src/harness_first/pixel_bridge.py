@@ -39,10 +39,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import tempfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from harness_first.tier2.hygiene import fence_untrusted, scan_text
 
 DEFAULT_CMD = "hermes chat --query-file {file} --oneshot"
 DEFAULT_LOG = os.path.join(
@@ -50,6 +54,36 @@ DEFAULT_LOG = os.path.join(
 )
 DEFAULT_TIMEOUT_S = 110.0  # caller's read timeout is 120 s; stay under it
 MAX_REPLY_CHARS = 20_000  # tenant panes are tiny; refuse to ship megabytes
+MAX_BODY_BYTES = 1_048_576  # 1 MiB request cap — refuse oversized bodies (413)
+
+
+def _configured_context_roots() -> list[str]:
+    """``PIXEL_BRIDGE_CONTEXT_ROOTS`` (os.pathsep or comma separated).
+
+    DEFAULT IS EMPTY = ``context_file`` is refused until the operator
+    explicitly allowlists directories.  Defense against arbitrary host-file
+    reads once the bridge is reachable from inside a VM (rung324 SLIRP:
+    10.0.2.2 reaches this bridge from the guest).
+    """
+    raw = os.environ.get("PIXEL_BRIDGE_CONTEXT_ROOTS", "")
+    if not raw.strip():
+        return []
+    roots = []
+    for part in raw.replace(",", os.pathsep).split(os.pathsep):
+        part = part.strip()
+        if part:
+            roots.append(os.path.realpath(os.path.expanduser(part)))
+    return roots
+
+
+def _resolve_context(ctx_path: str, roots: list[str]) -> str | None:
+    """Expand ~, resolve, and confine to the allowlist; None = refused."""
+    expanded = Path(os.path.realpath(os.path.expanduser(ctx_path)))
+    for root in roots:
+        root_path = Path(root)
+        if expanded == root_path or root_path in expanded.parents:
+            return str(expanded)
+    return None
 
 
 class PixelBridgeConfig:
@@ -70,22 +104,21 @@ class PixelBridgeConfig:
     def run_agent(self, prompt_path: str) -> str:
         """Run the configured agent command on ``prompt_path``; return stdout.
 
-        ``cmd_template`` may be a shell string (``{file}`` placeholder
-        substituted) or a list argv (substituted positionally, no shell).
+        ``cmd_template`` may be a list argv (``{file}`` substituted
+        positionally) or a shell string — ALWAYS executed ``shell=False``
+        (string templates are ``shlex.split`` first, matching every other
+        transport in this repo).  No shell interpretation, ever.
         """
         if isinstance(self.cmd_template, list):
-            cmd: str | list[str] = [
+            argv = [
                 prompt_path if part == "{file}" else part for part in self.cmd_template
             ]
         else:
-            cmd = self.cmd_template
-            if "{file}" in cmd:
-                cmd = cmd.replace("{file}", prompt_path)
-            else:  # template without placeholder: append the path
-                cmd = f"{cmd} {prompt_path}"
+            argv = shlex.split(os.path.expanduser(self.cmd_template))
+            argv = [prompt_path if part == "{file}" else part for part in argv]
         proc = subprocess.run(
-            cmd,
-            shell=not isinstance(self.cmd_template, list),
+            argv,
+            shell=False,
             capture_output=True,
             text=True,
             timeout=self.timeout_s,
@@ -137,11 +170,9 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
         if self.path != "/api/chat":
             self._send_json(404, {"error": f"unknown path {self.path}"})
             return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
-        except (ValueError, json.JSONDecodeError) as exc:
-            self._send_json(400, {"error": f"bad request body: {exc}"})
+        status, error, body = self._read_json_body()
+        if status is not None:
+            self._send_json(status, error or {})
             return
         messages = body.get("messages")
         if not isinstance(messages, list) or not messages:
@@ -179,22 +210,42 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
             },
         )
 
+    def _read_json_body(self) -> tuple[int | None, dict | None, dict]:
+        """Parse + bound the request body.  (status, error, body); ok = (None, None, body)."""
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return 400, {"error": "bad Content-Length"}, {}
+        if length <= 0:
+            return 400, {"error": "empty request body"}, {}
+        if length > MAX_BODY_BYTES:
+            return (
+                413,
+                {"error": f"request body exceeds {MAX_BODY_BYTES} byte cap"},
+                {},
+            )
+        try:
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, json.JSONDecodeError) as exc:
+            return 400, {"error": f"bad request body: {exc}"}, {}
+        return None, None, body
+
     def _do_prompt(self) -> None:
         """Free-form prompting surface (NOT the two-block contract pipe).
 
         Body: ``{"prompt": str, "context_file"?: str}`` — ``context_file``
-        is a host-side path whose contents are appended as read-only
-        context.  Returns ``{"reply": str}`` with the agent's full stdout.
+        must resolve inside a ``PIXEL_BRIDGE_CONTEXT_ROOTS`` allowlist
+        directory (DEFAULT: none configured → refused, 403).  Attached
+        content is hygiene-scanned and fence-wrapped before it touches the
+        agent.  Returns ``{"reply": str}`` with the agent's full stdout.
         This route exists for terminals (host shell, or a guest terminal
         once rung324 lands SLIRP — the SLIRP gateway 10.0.2.2 reaches this
         bridge); ``/api/chat`` remains the two-block-contract consumer
         surface for the GeOS agentic console.
         """
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            body = json.loads(self.rfile.read(length).decode("utf-8"))
-        except (ValueError, json.JSONDecodeError) as exc:
-            self._send_json(400, {"error": f"bad request body: {exc}"})
+        status, error, body = self._read_json_body()
+        if status is not None:
+            self._send_json(status, error or {})
             return
         prompt = body.get("prompt")
         if not prompt or not isinstance(prompt, str):
@@ -203,12 +254,31 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
         context = ""
         ctx_path = body.get("context_file")
         if ctx_path:
+            roots = _configured_context_roots()
+            if not roots:
+                self._send_json(
+                    403,
+                    {
+                        "error": "context_file refused: no PIXEL_BRIDGE_CONTEXT_ROOTS "
+                        "allowlist configured"
+                    },
+                )
+                return
+            resolved = _resolve_context(str(ctx_path), roots)
+            if resolved is None:
+                self._send_json(
+                    403,
+                    {"error": f"context_file refused: {ctx_path} outside allowlist"},
+                )
+                return
             try:
-                with open(ctx_path, encoding="utf-8") as fh:
-                    context = "\n\n[context: " + ctx_path + "]\n" + fh.read()[-8000:]
+                with open(resolved, encoding="utf-8") as fh:
+                    raw_context = fh.read()[-8000:]
             except OSError as exc:
                 self._send_json(400, {"error": f"context_file unreadable: {exc}"})
                 return
+            _, cleaned_context = scan_text(raw_context)
+            context = "\n\n" + fence_untrusted(cleaned_context, "context-file")
         prompt_path = _write_prompt(prompt, context)
         try:
             reply = CONFIG.run_agent(prompt_path)

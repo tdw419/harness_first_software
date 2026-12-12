@@ -7,6 +7,7 @@ raw ``POST /api/chat`` expecting HTTP 200 and a body whose FIRST
 
 import json
 import os
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -90,11 +91,11 @@ def test_messages_required(bridge):
 
 def test_agent_failure_is_500_not_crash(bridge):
     url, _ = bridge
-    # swap the command for one that always fails
+    # swap the command for one that always fails (exit 3)
     from harness_first.pixel_bridge import CONFIG
 
     original = CONFIG.cmd_template
-    CONFIG.cmd_template = "exit 3"
+    CONFIG.cmd_template = [sys.executable, "-c", "import sys; sys.exit(3)"]
     try:
         code, raw = _post(url, "/api/chat", {"messages": [{"role": "user", "content": "x"}]})
         assert code == 500
@@ -116,8 +117,9 @@ def test_prompt_free_form(bridge, tmp_path):
     assert "```patch" in json.loads(raw)["reply"]
 
 
-def test_prompt_with_context_file(bridge, tmp_path):
+def test_prompt_with_context_file(bridge, tmp_path, monkeypatch):
     url, _ = bridge
+    monkeypatch.setenv("PIXEL_BRIDGE_CONTEXT_ROOTS", str(tmp_path))
     ctx = tmp_path / "ledger.csv"
     ctx.write_text("ts,hash\n00:09:47,abc\n")
     code, raw = _post(
@@ -125,6 +127,42 @@ def test_prompt_with_context_file(bridge, tmp_path):
     )
     assert code == 200
     assert json.loads(raw)["reply"]
+
+
+def test_prompt_context_refused_without_allowlist(bridge, tmp_path):
+    url, _ = bridge
+    ctx = tmp_path / "secret.txt"
+    ctx.write_text("PRIVATE KEY MATERIAL")
+    code, raw = _post(
+        url, "/prompt", {"prompt": "echo this", "context_file": str(ctx)}
+    )
+    assert code == 403
+    assert "allowlist" in json.loads(raw)["error"]
+
+
+def test_prompt_context_outside_allowlist_403(bridge, tmp_path, monkeypatch):
+    url, _ = bridge
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    monkeypatch.setenv("PIXEL_BRIDGE_CONTEXT_ROOTS", str(allowed))
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret")
+    code, raw = _post(
+        url, "/prompt", {"prompt": "x", "context_file": str(outside)}
+    )
+    assert code == 403
+    # traversal: resolve() escapes the allowlist via a symlinked parent
+    link = allowed / "escape"
+    try:
+        link.symlink_to(tmp_path)
+    except OSError:
+        pass  # filesystem without symlink support
+    code2, _ = _post(
+        url,
+        "/prompt",
+        {"prompt": "x", "context_file": str(link / "outside.txt")},
+    )
+    assert code2 == 403
 
 
 def test_prompt_requires_string(bridge):
@@ -135,11 +173,27 @@ def test_prompt_requires_string(bridge):
     assert code == 400
 
 
-def test_prompt_bad_context_path_400(bridge):
+def test_prompt_bad_context_path_400(bridge, tmp_path, monkeypatch):
     url, _ = bridge
-    code, raw = _post(url, "/prompt", {"prompt": "x", "context_file": "/no/such"})
+    monkeypatch.setenv("PIXEL_BRIDGE_CONTEXT_ROOTS", str(tmp_path))
+    code, raw = _post(
+        url, "/prompt", {"prompt": "x", "context_file": str(tmp_path / "gone.csv")}
+    )
     assert code == 400
     assert "unreadable" in json.loads(raw)["error"]
+
+
+def test_body_size_capped(bridge):
+    url, _ = bridge
+    code, raw = _post(url, "/prompt", {"prompt": "x" * (1_048_577)})
+    assert code == 413
+    assert "cap" in json.loads(raw)["error"]
+
+
+def test_empty_body_400(bridge):
+    url, _ = bridge
+    code, raw = _post(url, "/prompt", {})
+    assert code == 400
 
 
 def test_transcript_written_0600(bridge):
