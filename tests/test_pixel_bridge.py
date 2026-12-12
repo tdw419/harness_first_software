@@ -109,6 +109,39 @@ def test_unknown_path_404(bridge):
     assert code == 404
 
 
+def test_prompt_free_form(bridge, tmp_path):
+    url, _ = bridge
+    code, raw = _post(url, "/prompt", {"prompt": "run the 100k benchmark"})
+    assert code == 200
+    assert "```patch" in json.loads(raw)["reply"]
+
+
+def test_prompt_with_context_file(bridge, tmp_path):
+    url, _ = bridge
+    ctx = tmp_path / "ledger.csv"
+    ctx.write_text("ts,hash\n00:09:47,abc\n")
+    code, raw = _post(
+        url, "/prompt", {"prompt": "summarize", "context_file": str(ctx)}
+    )
+    assert code == 200
+    assert json.loads(raw)["reply"]
+
+
+def test_prompt_requires_string(bridge):
+    url, _ = bridge
+    code, _ = _post(url, "/prompt", {"prompt": 123})
+    assert code == 400
+    code, _ = _post(url, "/prompt", {"context_file": "/etc/hostname"})
+    assert code == 400
+
+
+def test_prompt_bad_context_path_400(bridge):
+    url, _ = bridge
+    code, raw = _post(url, "/prompt", {"prompt": "x", "context_file": "/no/such"})
+    assert code == 400
+    assert "unreadable" in json.loads(raw)["error"]
+
+
 def test_transcript_written_0600(bridge):
     url, tmp = bridge
     _post(url, "/api/chat", {"messages": [{"role": "user", "content": "hi"}]})

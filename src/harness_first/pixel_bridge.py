@@ -40,6 +40,7 @@ import argparse
 import json
 import os
 import subprocess
+import tempfile
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -114,6 +115,15 @@ def _transcript(prompt: str, reply: str) -> None:
         fh.write(reply[-8000:] + "\n\n")
 
 
+def _write_prompt(prompt: str, context: str = "") -> str:
+    """Write the composed prompt to a 0600 temp file; return its path."""
+    fd, path = tempfile.mkstemp(suffix=".bridgeprompt")
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        os.chmod(path, 0o600)
+        fh.write(prompt + context)
+    return path
+
+
 class PixelBridgeHandler(BaseHTTPRequestHandler):
     server_version = "PixelBridge/1.0"
 
@@ -121,6 +131,9 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self) -> None:  # noqa: N802 (http.server API)
+        if self.path == "/prompt":
+            self._do_prompt()
+            return
         if self.path != "/api/chat":
             self._send_json(404, {"error": f"unknown path {self.path}"})
             return
@@ -137,11 +150,8 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
         prompt = "\n\n".join(
             f"[{m.get('role', 'user')}]\n{m.get('content', '')}" for m in messages
         )
-        prompt_path = prompt + ".bridgeprompt"
+        prompt_path = _write_prompt(prompt)
         try:
-            with open(prompt_path, "w", encoding="utf-8") as fh:
-                os.chmod(prompt_path, 0o600)
-                fh.write(prompt)
             reply = CONFIG.run_agent(prompt_path)
         except subprocess.TimeoutExpired:
             self._send_json(500, {"error": f"agent timeout after {CONFIG.timeout_s}s"})
@@ -168,6 +178,57 @@ class PixelBridgeHandler(BaseHTTPRequestHandler):
                 "done": True,
             },
         )
+
+    def _do_prompt(self) -> None:
+        """Free-form prompting surface (NOT the two-block contract pipe).
+
+        Body: ``{"prompt": str, "context_file"?: str}`` — ``context_file``
+        is a host-side path whose contents are appended as read-only
+        context.  Returns ``{"reply": str}`` with the agent's full stdout.
+        This route exists for terminals (host shell, or a guest terminal
+        once rung324 lands SLIRP — the SLIRP gateway 10.0.2.2 reaches this
+        bridge); ``/api/chat`` remains the two-block-contract consumer
+        surface for the GeOS agentic console.
+        """
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, json.JSONDecodeError) as exc:
+            self._send_json(400, {"error": f"bad request body: {exc}"})
+            return
+        prompt = body.get("prompt")
+        if not prompt or not isinstance(prompt, str):
+            self._send_json(400, {"error": "prompt (string) required"})
+            return
+        context = ""
+        ctx_path = body.get("context_file")
+        if ctx_path:
+            try:
+                with open(ctx_path, encoding="utf-8") as fh:
+                    context = "\n\n[context: " + ctx_path + "]\n" + fh.read()[-8000:]
+            except OSError as exc:
+                self._send_json(400, {"error": f"context_file unreadable: {exc}"})
+                return
+        prompt_path = _write_prompt(prompt, context)
+        try:
+            reply = CONFIG.run_agent(prompt_path)
+        except subprocess.TimeoutExpired:
+            self._send_json(500, {"error": f"agent timeout after {CONFIG.timeout_s}s"})
+            return
+        except Exception as exc:  # noqa: BLE001 — must become a 500, never a crash
+            self._send_json(500, {"error": str(exc)[:400]})
+            return
+        finally:
+            try:
+                os.unlink(prompt_path)
+            except OSError:
+                pass
+        if not reply:
+            self._send_json(500, {"error": "agent produced empty reply"})
+            return
+        reply = reply[:MAX_REPLY_CHARS]
+        _transcript(prompt[:2000], reply)
+        self._send_json(200, {"reply": reply})
 
     def _send_json(self, code: int, payload: dict) -> None:
         data = json.dumps(payload).encode("utf-8")
