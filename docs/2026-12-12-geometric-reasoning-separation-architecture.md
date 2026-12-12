@@ -17,13 +17,16 @@ In our local RTX 5090 benchmark using the **Perturbation Paradigm (`PairRecord/v
 
 | Benchmark Arm | What It Tests | `Sophontic-124M` (652 MB) | `qwen2.5-coder:14b` (~9 GB) |
 |---|---|---:|---:|
-| **In-Distribution (MiniBench)** | Canonical vs. minimally perturbed syllogisms (synthetic tokens) | **100.0%** | 76.7% |
-| **Lexical OOD (unseen English words)** | Same logical structure, brand-new real English words never seen in training | **98.53%** | 69.2% *(rescued parsing)* |
-| **Structural OOD (unseen phrasings/grammars)** | Different sentence styles, deeper hops, procedural Horn/kinship rules (`sileod/reasoning-core`) | *PENDING* | *PENDING* |
+| **In-Distribution (MiniBench)** | Canonical vs. minimally perturbed syllogisms (synthetic tokens) | **100.0%** | 29.2% strict / 76.7% *(rescued parsing)* |
+| **Lexical OOD (unseen English words)** | Same grammar and logic, brand-new real English nouns never seen in training | **98.53%** | 18.3% strict / 69.2% *(rescued parsing)* |
+| **Structural OOD (unseen depth)** | Same grammar, deeper hop chains (L11–L12, oracle-verified) | *PENDING* | *PENDING* |
+
+*Scoring regimes: **strict** = Sophontic's own `PairRecord/v1` parser (`parse_failures` count as incorrect — qwen answers in lowercase prose, which the canonical-label contract rejects); **rescued** = diagnostic post-hoc parse (markdown-stripped, case-folded, last verdict token) reported separately and never substituted for strict numbers. Receipts: `~/.hermes/cache/scratch/sophontic-eval/PROBE_RECEIPT.md`.*
 
 ### What this result proves (and does not prove yet)
-- **Proven:** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence** (+29.3 points over Qwen 14B), proving a 652 MB local model can learn real **variable binding and dependency tracking**.
-- **Not yet proven (pending Structural OOD):** Whether that 124M checkpoint generalizes to **unseen sentence phrasings and rule structures**, or only fires reliably on its canonical sentence grammar.
+- **Proven:** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every content word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence**, proving a 652 MB local model can learn real **variable binding and dependency tracking**.
+- **Not yet proven (pending Structural OOD):** Whether that 124M checkpoint generalizes beyond its **trained hop depth** (L10 → L11–L12). Note the axis tests *depth*, not phrasings — a **grammar-shift** axis (unseen sentence styles / `sileod` rule families) has **not been run** and remains the biggest open question.
+- **Also open:** how the 124M compares to stronger instruct models that emit canonical labels (qwen's strict numbers here are heavily format-penalized; its rescued floor is the honest capability number).
 - **Why it matters either way:** Even if it only fires on canonical grammar, a **652 MB** model fits permanently in laptop GPU VRAM alongside Ollama and desktop workloads — giving you a fast, local **"Logic Judge"** when paired with an LLM front-door/back-door.
 
 ---
