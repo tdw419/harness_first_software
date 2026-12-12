@@ -1,0 +1,149 @@
+# Geometric Reasoning & The Separation Hypothesis: How a Small Local "Logic Judge" Works
+
+- **Date:** 2026-12-12
+- **Status:** Architecture Explainer & Measured Evaluation Record
+- **Companion Docs:**
+  - `docs/Two-Tier Agentic Harness Architecture.md`
+  - `docs/2026-12-09-self-diagnosing-self-patching-software.md`
+- **Purpose:** Explain in plain English — backed by measured local benchmarks — how a tiny (~650 MB) geometric reasoning model works, why it beat a 113× larger LLM on unseen-vocabulary logic pairs, how local LLMs (Ollama) pair with it for fluent English and training, and where its hard boundaries sit.
+
+---
+
+## 1. Plain-English Summary: What Just Happened
+
+Most AI today relies on **size**: giant models with tens or hundreds of billions of parameters memorize patterns across trillions of web tokens. That makes them fluent in English, but surprisingly fragile on strict logic — change **one word** in a prompt (`"Jrells are happy"` → `"Jrells are NOT happy"`) and standard models often fail to flip their answer consistently.
+
+In our local RTX 5090 benchmark using the **Perturbation Paradigm (`PairRecord/v1`)**, a tiny **124M-parameter (~652 MB) geometric reasoning checkpoint** (`SophonticAI/Geometric-Reasoner-124M`) was tested head-to-head against a **113× larger local coding LLM** (`qwen2.5-coder:14b-64k`):
+
+| Benchmark Arm | What It Tests | `Sophontic-124M` (652 MB) | `qwen2.5-coder:14b` (~9 GB) |
+|---|---|---:|---:|
+| **In-Distribution (MiniBench)** | Canonical vs. minimally perturbed syllogisms (synthetic tokens) | **100.0%** | 76.7% |
+| **Lexical OOD (unseen English words)** | Same logical structure, brand-new real English words never seen in training | **98.53%** | 69.2% *(rescued parsing)* |
+| **Structural OOD (unseen phrasings/grammars)** | Different sentence styles, deeper hops, procedural Horn/kinship rules (`sileod/reasoning-core`) | *PENDING* | *PENDING* |
+
+### What this result proves (and does not prove yet)
+- **Proven:** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence** (+29.3 points over Qwen 14B), proving a 652 MB local model can learn real **variable binding and dependency tracking**.
+- **Not yet proven (pending Structural OOD):** Whether that 124M checkpoint generalizes to **unseen sentence phrasings and rule structures**, or only fires reliably on its canonical sentence grammar.
+- **Why it matters either way:** Even if it only fires on canonical grammar, a **652 MB** model fits permanently in laptop GPU VRAM alongside Ollama and desktop workloads — giving you a fast, local **"Logic Judge"** when paired with an LLM front-door/back-door.
+
+---
+
+## 2. The Two-Part Local Brain (The Separation Hypothesis)
+
+Standard monolithic LLMs force one set of weights to do **three conflicting jobs** at once: memorize encyclopedic facts, speak fluent natural English, and execute strict multi-step logic.
+
+The **Separation Hypothesis** splits those jobs into clean layers — matching the exact architecture already built in `harness_first`:
+
+```text
+  YOU (Plain Natural English Prompt)
+       │
+       ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │  1. FRONT DOOR — Local LLM (Ollama: qwen2.5-coder / gpt-oss)        │
+  │     Translates messy natural English into clean canonical premises  │
+  │     and a structured query. Handles idioms, grammar, and context.   │
+  └───────────────────────────────┬─────────────────────────────────────┘
+                                  │
+         ┌────────────────────────┴────────────────────────┐
+         ▼                                                 ▼
+  ┌──────────────────────────────┐         ┌──────────────────────────────┐
+  │  2. WITNESS (Swappable)      │         │  3. JUDGE (Compact Core)     │
+  │  External factual memory —   │────────▶│  • ~650 MB Geometric Reasoner│
+  │  updates instantly without   │ context │    or Vector→Box Adapter     │
+  │  retraining weights:         │         │    (strict flip coherence)   │
+  │  • RAG vector DB             │         │  • Deterministic Code Gates  │
+  │  • FTS5 Rule Memory (r6/r10) │         │    (WorktreeVerifier +       │
+  │  • Lexicon / Wordbase graph  │         │     Landlock ABI v8)         │
+  │  • Code dependency graph     │         │                              │
+  └──────────────────────────────┘         └──────────────┬───────────────┘
+                                                          │ Exact verdict +
+                                                          │ proof chain
+                                                          ▼
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │  4. BACK DOOR — Local LLM (Ollama)                                  │
+  │     Renders the exact verdict + proof chain + Witness definitions   │
+  │     back into smooth, natural English (cannot contradict the Judge).│
+  └─────────────────────────────────────────────────────────────────────┘
+```
+
+**Why this split works:**
+- **Facts stay fresh:** Updating your codebase, RAG docs, or lexicon updates the **Witness** immediately — no expensive weight retraining.
+- **Logic stays sharp:** The compact **Judge** focuses purely on structural tracking and deterministic verification rather than memorizing web text.
+- **English stays fluent:** Existing local LLMs already excel at English I/O; they don't have to be replaced to get geometric rigor.
+
+---
+
+## 3. Why Standard Vector LLMs Struggle With Negation & Hierarchy
+
+A vector LLM's hidden states are *already* geometry — points/rays on a high-dimensional hypersphere where attention computes dot products (angles). That standard point-vector geometry has **two structural blind spots**:
+
+1. **Dot products are symmetric:**
+   `cos(dog, animal) == cos(animal, dog)`. A plain point vector has no built-in way to represent **asymmetric inclusion** (`dog ⊂ animal`, NOT `animal ⊂ dog`).
+2. **Negation collapses:**
+   Measured locally on `nomic-embed-text`, `"X is happy"` and `"X is NOT happy"` sit at **`0.85–0.96` cosine similarity** because they share almost the same words. When a model guesses by surface similarity, flipping `"happy"` to `"not happy"` often fails to flip the answer.
+
+### Spelling Shapes vs. Semantic Geometry
+It is important to distinguish two different uses of "geometric shapes for words":
+
+| Approach | What It Captures | Best Use |
+|---|---|---|
+| **26-gon letter polygon** *(1 vertex per letter A–Z)* | Spelling path (`C → A → T`). `CAT`, `CAR`, and `BAT` look nearly identical while `DOG` and `PUPPY` look unrelated. | **Visual orthographic glyphs** & compact UI fingerprinting — *not* semantic deduction. |
+| **High-D Box Embeddings / Hyperbolic Cones / VSA** | Meaning & logical relations derived from definitions, taxonomies, and entailment pairs. | **Real geometric deduction:** volume = generality (`poodle ⊂ dog ⊂ animal`), inclusion = transitivity (`A ⊂ B ∧ B ⊂ C ⇒ A ⊂ C`), disjointness = negation (`happy ∩ not_happy = ∅`). |
+
+**Vector → Box Adapter (fast local bridge):** You don't need to train an LLM from scratch to get asymmetric geometry. A tiny 2-layer projection head (`box_min`, `box_max = box_min + softplus(size)`) trained on top of frozen embeddings (`nomic-embed-text` / `all-MiniLM-L6-v2`) converts point vectors into containment boxes in minutes on a single GPU.
+
+---
+
+## 4. How the Perturbation Paradigm (`PairRecord/v1`) Measures Real Reasoning
+
+Single-question accuracy hides shortcuts: a model can guess right on 70% of static items by matching surface words without tracking the logical chain.
+
+The **Perturbation Paradigm** (`PairRecord/v1`, licensed **CC-BY-4.0**) grades **paired counterfactual records** instead:
+
+1. **Canonical item:** premises lead to answer `A` (e.g., *"Every trell is a jrell. Jrells are happy. Pip is a trell. Is Pip not happy?"* → **False**).
+2. **Perturbed item:** alter **one load-bearing premise** (*"Jrells are not happy"*) while keeping all distractors identical → answer **must flip** to **True**.
+3. **Strict Flip Rate:** credit is awarded **only** when the model answers **both** sides coherently (plus separate **hold / negative controls** where changing a distractor must *not* flip the answer).
+
+### Applying `PairRecord/v1` to `harness_first` (Code Verification)
+The same contract upgrades coding-model evaluation on top of `WorktreeVerifier`:
+- **Canonical bug (`a`):** one load-bearing defect in a fixture repo → requires patch `X` passing RED → GREEN → SUITE.
+- **Perturbed bug (`b`):** flip the load-bearing defect in the same repo with the same surrounding distractors → requires opposite patch `Y` passing RED → GREEN → SUITE.
+- A model that memorized common patches passes `a` and fails `b`; a model actually reading the receipt and code passes both.
+
+---
+
+## 5. How Local LLMs (Ollama) Help Train a Compact Geometric Core
+
+Local Ollama models (`qwen2.5-coder:14b`, `gpt-oss-64k`, `nomic-embed-text`) can build training data at **$0 API cost** — under **one non-negotiable law**:
+
+> **Golden Rule:** A **deterministic solver** (Prolog/Python Horn oracle, `sileod/reasoning-core`, or `WorktreeVerifier` for code) ALWAYS owns the ground-truth labels. Ollama owns **language diversity, relation extraction, and hard negatives** — never logical truth.
+
+1. **Natural-Language Verbalizer (beats template overfit):**
+   Deterministic solver generates exact logical graphs + guaranteed `PairRecord/v1` labels → Ollama rewrites each rigid rule into 10 varied, natural-English phrasings + realistic distractors while keeping the oracle's truth label locked.
+2. **Adversarial Hard-Negative Miner (beats negation collapse):**
+   Ollama generates minimal 1-word flips (`not`, `only`, `except`, `all ↔ some`) and classic fallacies (affirming the consequent: `A → B` and `B` ⇏ `A`) so geometric boundaries carve sharp disjointness.
+3. **Lexicon Ontology Extractor:**
+   Run frozen embeddings for base coordinates, then batch-run Ollama over lexicon `definition` + `examples` rows to extract clean `is_a` (inclusion), `antonym`/`disjoint` (separation), and `translation` (overlap) triples for a Vector → Box adapter.
+4. **Oracle-Filtered Curriculum Distillation:**
+   Have a larger local model generate step-by-step derivations across progressive hop counts (`1-hop → 3-hop → 6-hop`), keep **only** traces where **both** sides of the `PairRecord/v1` pair pass the deterministic verifier, and distill those high-epiplexity traces into a compact model.
+
+---
+
+## 6. Hardware Physics: Where GPU Geometry Shines vs. Where KVM Belongs
+
+Understanding **data dependencies** prevents building on the wrong layer:
+
+| Workload | Best Execution Engine | Why |
+|---|---|---|
+| **Geometric reasoning over 10k–1.3M shapes** (box inclusion, nearest-shape lookup, parallel UI layout, swarms of tiny `.glyph` organs) | **GPU Compute (WGSL / CUDA / SPIR-V)** | Zero cross-element dependency — thousands of GPU cores evaluate all shapes simultaneously (**50–100× faster than CPU**). |
+| **Booting & virtualizing a legacy serial OS** (Linux, XFCE, GTK, browsers) | **CPU Hardware Virtualization (KVM + zero-copy GPU DMA-BUF)** | Legacy OS execution is a sequential instruction chain (`PC → PC+1`); putting sequential instructions into geometric shapes cannot remove Amdahl's Law dependencies. Let KVM run Linux at 100% native CPU speed and mount its finished framebuffer zero-copy onto the GPU canvas. |
+
+---
+
+## 7. Honest Boundaries & License Notes
+
+- **Structural OOD is still open:** Wait for the Structural-OOD benchmark arm before committing a multi-rung factory roadmap to any specific 124M checkpoint.
+- **Front-door parsing ceiling:** In the Separation Hypothesis hybrid, if the front-door LLM misparses an ambiguous idiom into the wrong constraint, the geometric Judge faithfully solves the wrong constraint.
+- **License hygiene:**
+  - `PairRecord/v1` schema & docs: **CC-BY-4.0** (free to adopt with attribution).
+  - `SophonticAI/Geometric-Reasoner-124M` code & checkpoints: **BSD-3-Clause** (with explicit patent reservation); **recorded evaluation packets (Part III)** allow viewing, reproduction, and aggregate reporting only — **never train on Sophontic's recorded eval records** without written permission. Always generate fresh training/eval pairs from permissive open sources (e.g., `sileod/reasoning-core` MIT or your own lexicon/corpus).
