@@ -230,20 +230,21 @@
       "difficulty": "medium"
     },
     "r16": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Out-of-Band Pytest Session Sentinel (Anti-os._exit Cheat Gate for RED, GREEN, SUITE)",
       "ticket": ".factory/tickets/r16_verifier_sentinel.md",
       "receipt": ".factory/receipts/r16_verifier_sentinel.md",
       "claimed_by": "hermes-glm",
       "opened": "2026-12-11T02:23:02.006705+00:00",
       "claimed_at": "2026-12-13T02:33:41.976732+00:00",
-      "landed_at": null,
-      "commit": null,
+      "landed_at": "2026-12-13T02:40:32.807103+00:00",
+      "commit": "b9f894e",
       "files": [
         "src/harness_first/pipeline/_sentinel_plugin.py",
         "src/harness_first/pipeline/verifier.py",
         "tests/test_verifier_sentinel.py",
-        "README.md"
+        "README.md",
+        "tests/test_projects.py"
       ],
       "difficulty": "medium"
     },
