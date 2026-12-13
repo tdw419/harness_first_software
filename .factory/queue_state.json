@@ -268,13 +268,13 @@
    "difficulty": "medium"
   },
   "r18": {
-   "status": "DRAFT",
+   "status": "IN_PROGRESS",
    "title": "Stdlib seccomp-BPF network closure (UDP + RAW + MPTCP)",
    "ticket": ".factory/tickets/r18_seccomp_bpf_net_closure.md",
    "receipt": ".factory/receipts/r18_seccomp_bpf_net_closure.md",
-   "claimed_by": null,
+   "claimed_by": "hermes-glm",
    "opened": "2026-12-13T01:19:22.413181+00:00",
-   "claimed_at": null,
+   "claimed_at": "2026-12-13T04:33:24.831376+00:00",
    "landed_at": null,
    "commit": null,
    "files": [
