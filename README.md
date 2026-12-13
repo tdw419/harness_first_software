@@ -67,7 +67,7 @@ ACHIEVED in every result (`SandboxResult.isolation`):
 
 | level             | mechanism                                            |
 |-------------------|------------------------------------------------------|
-| `landlock_fs_tcp` | kernel Landlock: fs rw/ro allowlists + tcp connect/bind deny (+ scopes, ABI >= 6) |
+| `landlock_fs_tcp` | kernel Landlock: fs rw/ro allowlists + tcp connect/bind deny (+ scopes, ABI >= 6); on x86_64 a seccomp-BPF filter additionally denies udp/raw/mptcp (r18) |
 | `bwrap`           | full namespace confinement (bubblewrap)              |
 | `unshare_net`     | user + network namespace confinement                 |
 | `plain`           | stripped env + rlimits + timeout-kill + capability-only API |
@@ -125,6 +125,34 @@ stripped, 1 MiB response cap, and per-request audit records
 paths or headers. **The load-bearing invariant holds: `WorktreeVerifier`
 gates always wrap with `allow_tcp_ports=()` — strictly zero-network,
 zero NET_PORT rules — and that is pinned by test.**
+
+### Seccomp-BPF network closure — layered confinement (r18)
+
+Landlock ABI v8 governs classic TCP connect/bind (ABI >= 4) and
+abstract UNIX socket / signal scopes (ABI >= 6) but does NOT see UDP
+(`SOCK_DGRAM`), raw IP sockets (`SOCK_RAW`) or Multipath TCP
+(`IPPROTO_MPTCP = 262`, kernel issue landlock-lsm/linux#54). When
+network confinement is active (`allow_net=False` on x86_64 Linux), the
+child shim installs a minimal classic-BPF seccomp filter alongside the
+Landlock ruleset — pure stdlib `ctypes` + `struct`, no libseccomp, no
+`CAP_SYS_ADMIN`, no user namespaces (works on hosts with
+`apparmor_restrict_unprivileged_userns=1`):
+
+- `socket(AF_INET/AF_INET6, SOCK_DGRAM|SOCK_RAW|...)` -> `EACCES`
+  (the BPF compares `type & 0xf`, so `SOCK_NONBLOCK|SOCK_CLOEXEC`
+  flag-ORed creation paths are caught too)
+- `socket(AF_INET, SOCK_STREAM, 262)` (MPTCP) -> `EACCES`
+- everything else -> `SECCOMP_RET_ALLOW`
+
+Layering: **seccomp denies UDP/RAW/MPTCP at socket() creation while
+Landlock continues to govern classic TCP `connect()`/`bind()` and the
+filesystem allowlists** — each layer answers what the other cannot.
+`AF_UNIX` sockets stay open (local pytest/IPC plumbing); pathname
+`AF_UNIX` connect confinement remains Landlock-fs territory (dedicated
+UNIX connect rules need ABI v9+). Whether the filter actually
+installed is reported truthfully as `caps["seccomp_net"]` in the proof
+card — on non-x86_64 hosts the shim degrades cleanly and reports
+`seccomp_net=False` rather than claiming closure it cannot enforce.
 
 The extension sandbox ladder (`SubprocessSandbox`) reports the same
 truth: on hosts where bubblewrap/unshare probes fail (AppArmor blocks
