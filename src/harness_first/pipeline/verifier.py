@@ -24,8 +24,10 @@ accumulate (finally: covers your exits; prune covers prior crashes).
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -130,6 +132,10 @@ class WorktreeVerifier:
         self.cargo_target_dir = cargo_target_dir
         self.net_level = probe(allow_net=False)
         self.net_isolation = _net_isolation_label(self.net_level)
+        # r16 out-of-band sentinels, reset per verify() run (direct
+        # _pytest() calls — tests — arm lazily on first gated use)
+        self._sentinel_dir: Path | None = None
+        self._sentinels: dict[str, dict] = {}
 
     def _autodetect_python(self) -> str:
         """The target repo's own .venv wins: harness_first's interpreter
@@ -152,6 +158,8 @@ class WorktreeVerifier:
                 self._run_gates(proposal, wt, result)
             finally:
                 self._teardown(wt)
+                if self._sentinel_dir is not None:
+                    shutil.rmtree(self._sentinel_dir, ignore_errors=True)
             result.worktree_path = "" if result.ok else ""
             return result
         except VerificationError:
@@ -184,11 +192,13 @@ class WorktreeVerifier:
         (wt / repro_rel).write_text(proposal.test_code, encoding="utf-8")
         repro_only = (repro_rel,)
 
-        # Gate 1 — RED: repro alone. pytest runner demands rc EXACTLY 1;
-        # cargo/custom runners accept any non-zero non-timeout rc (each
-        # tool has its own failure vocabulary) — but rc 0 is ALWAYS a
-        # vacuous repro and a timeout proves nothing.
-        rc, tail = self._pytest(wt, repro_only)
+        # Gate 1 — RED: repro alone. pytest runner demands rc EXACTLY 1
+        # AND the red session-sentinel nonce (r16); cargo/custom runners
+        # accept any non-zero non-timeout rc (each tool has its own
+        # failure vocabulary) — but rc 0 is ALWAYS a vacuous repro and a
+        # timeout proves nothing.
+        sent = "red" if self.runner == "pytest" else None
+        rc, tail = self._pytest(wt, repro_only, gate=sent)
         rc_key = rc if rc is not None else -1
         if self.runner == "pytest":
             red_detail = {
@@ -206,6 +216,11 @@ class WorktreeVerifier:
                 -1: f"runner exceeded {self.timeout_s}s timeout",
             }.get(rc_key, "")
             passed = rc is not None and rc != 0
+        if passed and sent is not None:
+            sent_ok, sent_why = self._sentinel_ok("red")
+            if not sent_ok:
+                passed = False
+                red_detail = sent_why
         result.gates.append(GateResult(
             gate="red", passed=passed, rc=rc, output_tail=tail[-2000:],
             detail=red_detail or ("repro failed on HEAD" if passed else "unexpected rc"),
@@ -223,22 +238,33 @@ class WorktreeVerifier:
             ))
             result.failed_gate = "green"
             return
-        rc, tail = self._pytest(wt, repro_only)
+        rc, tail = self._pytest(
+            wt, repro_only,
+            gate="green" if self.runner == "pytest" else None)
+        sent_ok, sent_why = self._sentinel_ok("green")
         result.gates.append(GateResult(
-            gate="green", passed=rc == 0, rc=rc, output_tail=tail[-2000:],
-            detail="patched tests pass" if rc == 0 else "patch does not fix the repro",
+            gate="green", passed=rc == 0 and sent_ok, rc=rc,
+            output_tail=tail[-2000:],
+            detail=("patched tests pass" if rc == 0 and sent_ok
+                    else (sent_why or "patch does not fix the repro")),
         ))
-        if rc != 0:
+        if rc != 0 or not sent_ok:
             result.failed_gate = "green"
             return
 
-        # Gate 3 — SUITE: the profile's regression suite rc 0.
-        rc, tail = self._pytest(wt, self.target_tests)
+        # Gate 3 — SUITE: the profile's regression suite rc 0 (plus the
+        # r16 green session-sentinel for the pytest runner).
+        rc, tail = self._pytest(
+            wt, self.target_tests,
+            gate="suite" if self.runner == "pytest" else None)
+        sent_ok, sent_why = self._sentinel_ok("suite")
         result.gates.append(GateResult(
-            gate="suite", passed=rc == 0, rc=rc, output_tail=tail[-2000:],
-            detail="regression suite clean" if rc == 0 else "regression(s) introduced",
+            gate="suite", passed=rc == 0 and sent_ok, rc=rc,
+            output_tail=tail[-2000:],
+            detail=("regression suite clean" if rc == 0 and sent_ok
+                    else (sent_why or "regression(s) introduced")),
         ))
-        if rc != 0:
+        if rc != 0 or not sent_ok:
             result.failed_gate = "suite"
             return
         result.ok = True
@@ -259,11 +285,34 @@ class WorktreeVerifier:
     def _apply_patch(self, wt: Path, diff: str) -> tuple[bool, str]:
         return apply_patch(wt, diff)
 
-    def _pytest(self, wt: Path, targets: tuple[str, ...]) -> tuple[int | None, str]:
+    def _pytest(self, wt: Path, targets: tuple[str, ...],
+                gate: str | None = None) -> tuple[int | None, str]:
         """Run ONE verification gate (legacy name kept — callers and the
         existing spies pin it). The command dispatches on `self.runner`:
-        pytest (default), cargo, or a custom shlex-split argv."""
+        pytest (default), cargo, or a custom shlex-split argv.
+
+        `gate` ("red"|"green"|"suite", pytest runner only) arms an
+        out-of-band session sentinel (r16): a per-run random nonce the
+        host-side verdict additionally demands from the plugin's
+        pytest_sessionfinish, so a premature os._exit() can never forge
+        the OS exit code. None keeps the legacy ungated behavior."""
         argv, env, rw = self._gate_spec(wt, targets)
+        spec = self._arm_sentinel(gate)
+        if spec is not None:
+            sentinel_path, token, expect, stage_dir = spec
+            # the sentinel plugin loads ONLY on gated runs: legacy
+            # direct _pytest() calls (no gate) keep the legacy argv
+            argv = argv + ["-p", "hfs_sentinel_plugin"]
+            env["HFS_SENTINEL_PATH"] = str(sentinel_path)
+            env["HFS_SENTINEL_TOKEN"] = token
+            env["HFS_SENTINEL_EXPECT"] = expect
+            # the standalone plugin staging dir goes LAST: the worktree
+            # must keep shadowing editable installs for target code
+            env["PYTHONPATH"] = os.pathsep.join(
+                [env["PYTHONPATH"], str(stage_dir)])
+            # the nonce file's host temp dir must be writable under
+            # Landlock for exactly this run, then it is swept
+            rw.append(str(self._sentinel_dir))
         # landlock: kernel-enforced FS confinement — the whole host is
         # read-only except the allowlisted rw paths; TCP connect/bind is
         # denied. scopes off when X11 is passed: X can ride abstract
@@ -332,6 +381,68 @@ class WorktreeVerifier:
                 return shlex.split(self.verify_cmd)
             return ["cargo", "test", *self.target_tests]
         return [self.python, "-m", "pytest", "-x", "-q", *targets]
+
+    # -- session sentinel (r16) ------------------------------------------------
+
+    def _arm_sentinel(
+        self, gate: str | None,
+    ) -> tuple[Path, str, str, Path] | None:
+        """Arm one gate's out-of-band session sentinel. Returns
+        (nonce_path, token, expect, stage_dir) for the pytest runner, or
+        None when no sentinel applies (gate=None, or cargo/custom
+        runners judge by their own exit-code vocabulary). The nonce file
+        lives in a per-run host temp dir OUTSIDE the worktree (the only
+        extra Landlock rw entry), and the standalone plugin is staged
+        for import by foreign target-repo .venv interpreters that do
+        not have harness_first installed."""
+        if gate is None or self.runner != "pytest":
+            return None
+        if self._sentinel_dir is None:
+            self._sentinel_dir = Path(
+                tempfile.mkdtemp(prefix="hfs_sentinel_"))
+        stage_dir = self._sentinel_dir / "plugin_stage"
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        # staged as a UNIQUE top-level module (never inside a
+        # harness_first skeleton): a package skeleton would shadow the
+        # real harness_first install on PYTHONPATH and break the
+        # landlock shim (`-m harness_first.common._landlock_exec`) and
+        # any target repo that vendors the same package name
+        plugin_dst = stage_dir / "hfs_sentinel_plugin.py"
+        if not plugin_dst.is_file():
+            shutil.copyfile(
+                Path(__file__).with_name("_sentinel_plugin.py"), plugin_dst)
+        token = secrets.token_hex(16)
+        sentinel_path = self._sentinel_dir / f"{gate}.sentinel"
+        self._sentinels[gate] = {
+            "path": str(sentinel_path), "token": token,
+            "expect": "red" if gate == "red" else "green",
+            "stage_dir": str(stage_dir),
+            "written": False, "match": False,
+        }
+        return sentinel_path, token, self._sentinels[gate]["expect"], stage_dir
+
+    def _sentinel_ok(self, gate: str) -> tuple[bool, str]:
+        """Host-side half of the r16 gate: the nonce file must exist and
+        carry the EXACT per-run token. A missing nonce with a matching
+        exit code means the runner died before pytest_sessionfinish —
+        premature exit (os._exit cheat) suspected. No armed sentinel for
+        this gate (other runners, legacy direct calls) is vacuously OK."""
+        rec = self._sentinels.get(gate)
+        if rec is None:
+            return True, ""
+        path = Path(rec["path"])
+        if not path.is_file():
+            return False, ("sentinel missing (premature exit / "
+                           "os._exit cheat suspected)")
+        with open(path, "r", encoding="utf-8") as fh:
+            actual = fh.read()
+        match = hmac.compare_digest(actual, rec["token"])
+        rec["written"] = True
+        rec["match"] = match
+        rec["content"] = actual   # dir is swept in verify()'s finally
+        if not match:
+            return False, "sentinel token mismatch"
+        return True, ""
 
     def _teardown(self, wt: Path) -> None:
         subprocess.run(

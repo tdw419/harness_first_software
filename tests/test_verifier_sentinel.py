@@ -164,6 +164,8 @@ def test_sentinel_env_popped_before_user_code_imports(repo, verifier):
 
         # the sentinel genuinely fired out-of-band, with a nonce that no
         # in-test code could have seen
+        sent_ok, why = verifier._sentinel_ok("green")
+        assert sent_ok, why
         rec = verifier._sentinels["green"]
         assert rec["written"] and rec["match"]
         assert Path(rec["path"]).read_text() == rec["token"]
@@ -174,14 +176,13 @@ def test_sentinel_env_popped_before_user_code_imports(repo, verifier):
 
         # foreign-venv compatibility: the staged standalone plugin must
         # import WITHOUT harness_first installed — PYTHONPATH carrying
-        # only the per-run host staging dir
+        # only the per-run host staging dir (unique top-level module
+        # name, so it can never shadow the real harness_first install)
         stage_dir = rec["stage_dir"]
-        assert (Path(stage_dir) / "harness_first" / "pipeline" /
-                "_sentinel_plugin.py").is_file()
+        assert (Path(stage_dir) / "hfs_sentinel_plugin.py").is_file()
         probe = subprocess.run(
             [sys.executable, "-c",
-             "import harness_first.pipeline._sentinel_plugin as m; "
-             "print(m.__file__)"],
+             "import hfs_sentinel_plugin as m; print(m.__file__)"],
             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
                  "PYTHONPATH": str(stage_dir)},
             capture_output=True, text=True, timeout=30,
@@ -206,4 +207,5 @@ def test_good_proposal_all_gates_with_matching_sentinels(repo, verifier):
     for gate in ("red", "green", "suite"):
         rec = verifier._sentinels[gate]
         assert rec["written"] and rec["match"], gate
-        assert Path(rec["path"]).read_text() == rec["token"]
+        # content captured before the per-run dir sweep
+        assert rec["content"] == rec["token"]

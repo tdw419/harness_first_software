@@ -132,11 +132,11 @@ def test_gate3_suite_uses_target_tests(repo, monkeypatch):
     seen_targets = []
     orig_pytest = WorktreeVerifier._pytest
 
-    def spy(self, wt, targets):
+    def spy(self, wt, targets, gate=None):
         seen_targets.append(tuple(targets))
         if len(seen_targets) == 3:      # Gate 3
             return 0, "suite clean (stubbed)"
-        return orig_pytest(self, wt, targets)
+        return orig_pytest(self, wt, targets, gate=gate)
 
     monkeypatch.setattr(WorktreeVerifier, "_pytest", spy)
     v = WorktreeVerifier(repo, target_tests=("tests/test_calc.py",))

@@ -335,8 +335,20 @@ the real repo untouched.
 
 **Verifier runners** (r14) — each profile picks how the gates execute:
 
-- `pytest` (default): unchanged — strict `rc == 1` RED, `rc == 0`
-  GREEN/SUITE, Python-AST reward-hacking scan on every repro block.
+- `pytest` (default): strict `rc == 1` RED, `rc == 0` GREEN/SUITE,
+  Python-AST reward-hacking scan on every repro block — plus (r16) an
+  out-of-band session sentinel: a standalone host plugin
+  (`pipeline/_sentinel_plugin.py`, staged per-run into a host temp dir
+  so foreign `.venv` interpreters load it via `-p hfs_sentinel_plugin`)
+  pops a per-run random nonce out of the environment before any repo
+  code imports, and writes it from `pytest_sessionfinish` only when
+  pytest actually collected >= 1 test and reached its verdict (RED:
+  testsfailed > 0; GREEN/SUITE: testsfailed == 0). The host demands
+  that nonce alongside the exit code, so a patch that smuggles
+  `os._exit(0)` into the module under test (or kills the repro early
+  for a forged rc 1) is rejected with "sentinel missing (premature
+  exit / os._exit cheat suspected)" even when the OS exit code looks
+  exactly like a pass.
 - `cargo`: gates run `cargo test` (or a custom `verify_cmd` argv) in
   the worktree; RED accepts any non-zero, non-timeout rc (cargo's own
   failure vocabulary), `rc == 0` on HEAD stays a vacuous repro. Set a
