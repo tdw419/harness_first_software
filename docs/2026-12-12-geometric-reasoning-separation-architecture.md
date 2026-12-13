@@ -20,15 +20,16 @@ In our local RTX 5090 benchmark using the **Perturbation Paradigm (`PairRecord/v
 | **In-Distribution (MiniBench)** | Canonical vs. minimally perturbed syllogisms (synthetic tokens) | **100.0%** | 29.2% strict / 76.7% *(rescued parsing)* |
 | **Lexical OOD (unseen English words)** | Same grammar and logic, brand-new real English nouns never seen in training | **98.53%** | 18.3% strict / 69.2% *(rescued parsing)* |
 | **Structural OOD (unseen depth)** | Same grammar, deeper hop chains (L11–L12, oracle-verified) | **96.17%** (L11 99.67 / L12 92.67) | 28.5% strict / 56.3% *(rescued floor, truncation-penalized)* |
+| **Grammar-Shift OOD (unseen sentence style)** | Same vocabulary, logic, and answers; only phrasing re-rendered outside the canonical grammar (3,000 pairs, pair-id aligned) | **34.5%** (flat ~35% at every level incl. single-hop L1, 0 parse failures) | 2.5% strict / 64.2% *(rescued; 219/240 answers prose-format, 3 unrescuable)* |
 
 *Scoring regimes: **strict** = Sophontic's own `PairRecord/v1` parser (`parse_failures` count as incorrect — qwen answers in lowercase prose, which the canonical-label contract rejects); **rescued** = diagnostic post-hoc parse (markdown-stripped, case-folded, last verdict token) reported separately and never substituted for strict numbers. Receipts: `~/.hermes/cache/scratch/sophontic-eval/PROBE_RECEIPT.md`.*
 
-### What this result proves (and does not prove yet)
-- **Proven:** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every content word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence**, proving a 652 MB local model can learn real **variable binding and dependency tracking**.
-- **Measured (Depth OOD, 2026-12-12):** The checkpoint holds **96.17%** on untrained hop depths (L11 99.67%, degrading gracefully to 92.67% at L12, hops 14–16, oracle-verified fixtures). Meanwhile qwen degrades monotonically on the same fixtures even with format-rescued parsing (76.7% → 69.2% → ≤56.3%, truncation-penalized floor).
-- **Not yet proven:** The **grammar-shift axis** (unseen sentence styles / `sileod` rule families) has **not been run** and remains the decisive falsification before committing a roadmap to this checkpoint.
-- **Also open:** how the 124M compares to stronger instruct models that emit canonical labels (qwen's strict numbers here are heavily format-penalized; its rescued floor is the honest capability number).
-- **Why it matters either way:** Even if it only fires on canonical grammar, a **652 MB** model fits permanently in laptop GPU VRAM alongside Ollama and desktop workloads — giving you a fast, local **"Logic Judge"** when paired with an LLM front-door/back-door.
+### What this result proves — FINAL 4-AXIS VERDICT (probes complete 2026-12-13)
+- **Proven (lexical):** The 124M model did **not** merely memorize made-up tokens (`trell`, `jrell`). When every content word was swapped for unseen English vocabulary, it held **98.53% strict flip coherence**, proving a 652 MB local model can learn real **variable binding and dependency tracking**.
+- **Proven (depth):** The checkpoint holds **96.17%** on untrained hop depths (L11 99.67%, degrading gracefully to 92.67% at L12, hops 14–16, oracle-verified fixtures).
+- **Proven (grammar-bound — THE DECISIVE RESULT):** With vocabulary, logic, and answers held byte-identical and only sentence phrasing re-rendered, the checkpoint collapses to **34.5%**, flat at every level including single-hop L1, with **zero parse failures** (pure logical failure: it answers identically across counterfactual sides, ignoring flipped premises). The checkpoint is a **canonical-grammar pattern matcher**, not a general reasoner.
+- **qwen inverts on this axis:** format-rescued qwen holds **64.2%** on grammar-shift (vs. 76.7/69.2/≤56.3 in-dist/lexical/depth) — grammar-robust but logically weaker everywhere. **Neither model is a judge on its own:** 124M has logic sharpness without grammar generality; qwen has grammar generality without logical sharpness.
+- **FINAL DECISION — BUILD, do not adopt (Branch B):** Adopting the 124M as a general Logic Judge is falsified. It is retained at most as a canonical-template reference. Our own compact core must be trained on multi-phrasing oracle data (deterministic oracle owns labels; LLM verbalizer owns phrasing diversity) with the exit gate ≥90% strict flips on a held-out grammar-shift split — the bar the 124M failed. Roadmap: `docs/GEOMETRIC_REASONING_ROADMAP.md`.
 
 ---
 
