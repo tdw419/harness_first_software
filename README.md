@@ -100,6 +100,32 @@ gates run under this tier with read-only `/`, read-write only the
 throwaway worktree + temp HOME (+ X11 socket when display passthrough
 is on).
 
+### Egress proxy + NET_PORT allowlist (r17, opt-in Tier 2 / Generators)
+
+When a Generator legitimately needs an HTTP endpoint (e.g. a local
+Ollama), `isolation.wrap_cmd(..., allow_tcp_ports=(port, ...))` adds
+`LANDLOCK_RULE_NET_PORT` rules (ABI >= 4) that grant **CONNECT_TCP
+only** — never `bind()` — on exactly the listed ports. The intended
+pairing is the stdlib plain-HTTP forward proxy
+`common/egress_proxy.py`:
+
+```python
+with AllowlistEgressProxy(allowed_hosts={"127.0.0.1"}) as proxy:
+    cmd = wrap_cmd(level, cmd, allow_net=False,
+                   allow_tcp_ports=(proxy.port,))
+    # child connects ONLY to proxy.port; every other TCP destination
+    # (including the upstream's own port) is kernel-denied EACCES, and
+    # only allowlisted hosts get a 200 — the rest get 403, CONNECT 405.
+```
+
+The proxy is deliberately MVP: plain HTTP only (no TLS MITM, no CA
+ceremony — HTTPS tunneling is refused `405`), hop-by-hop headers
+stripped, 1 MiB response cap, and per-request audit records
+(`ts/method/host/port/decision/status`) that never contain request
+paths or headers. **The load-bearing invariant holds: `WorktreeVerifier`
+gates always wrap with `allow_tcp_ports=()` — strictly zero-network,
+zero NET_PORT rules — and that is pinned by test.**
+
 The extension sandbox ladder (`SubprocessSandbox`) reports the same
 truth: on hosts where bubblewrap/unshare probes fail (AppArmor blocks
 unprivileged user namespaces here,
@@ -180,6 +206,7 @@ src/harness_first/
   common/
     isolation.py      shared isolation ladder probe + wrapper (single truth)
     _landlock_exec.py child-side Landlock shim (r4): NNP + restrict + exec
+    egress_proxy.py   plain-HTTP allowlisted forward proxy (r17, opt-in)
   pipeline/          self-diagnosing / self-patching (Phase-Q pattern)
     receipt.py        deny-by-default BugReceipt + recursive redaction
     proposal.py       two-block contract + AST reward-hacking ban
