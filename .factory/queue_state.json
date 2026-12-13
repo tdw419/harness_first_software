@@ -265,6 +265,24 @@
         "README.md"
       ],
       "difficulty": "medium"
+    },
+    "r18": {
+      "status": "DRAFT",
+      "title": "Stdlib seccomp-BPF network closure (UDP + RAW + MPTCP)",
+      "ticket": ".factory/tickets/r18_seccomp_bpf_net_closure.md",
+      "receipt": ".factory/receipts/r18_seccomp_bpf_net_closure.md",
+      "claimed_by": null,
+      "opened": "2026-12-13T01:19:22.413181+00:00",
+      "claimed_at": null,
+      "landed_at": null,
+      "commit": null,
+      "files": [
+        "src/harness_first/common/_landlock_exec.py",
+        "src/harness_first/common/isolation.py",
+        "tests/test_seccomp_net.py",
+        "README.md"
+      ],
+      "difficulty": "medium"
     }
   },
   "infra_notes": [

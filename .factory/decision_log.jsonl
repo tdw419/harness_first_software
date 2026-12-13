@@ -33,3 +33,4 @@
 {"actor": "factory-tick", "tick": {"rung": "r15", "wake": "change", "resuming": true, "builder_exit": 0, "verify": "pass", "head_before": "f8a2d917fa93", "head_after": "21f91142ef46", "receipt": ".factory/receipts/r15_factory_tab_organ.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-11T00:33:35.922970+00:00"}
 {"actor": "operator", "rung_registered": {"rung": "r16", "difficulty": "medium"}, "ts": "2026-12-11T02:23:02.008003+00:00"}
 {"actor": "operator", "rung_registered": {"rung": "r17", "difficulty": "medium"}, "ts": "2026-12-11T02:23:02.048216+00:00"}
+{"actor": "operator", "rung_registered": {"rung": "r18", "difficulty": "medium"}, "ts": "2026-12-13T01:19:22.415812+00:00"}
