@@ -1,8 +1,0 @@
-ABI=8
-create_ruleset fd=4 errno=0
-add_rule NET_PORT port=45601 rc=0 errno=0
-restricted
-B connect allowed-port: FAIL errno=13 (expected OK)
-C connect other-port: EACCES (expected)
-D bind allowed-port: EACCES (expected)
-STAGE0_END
