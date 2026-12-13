@@ -4,9 +4,16 @@ is an untrusted subprocess, honestly?"
 Levels (probed at runtime, never assumed):
   landlock_fs_tcp — kernel Landlock (pure stdlib ctypes child shim):
                     default-deny FS with ro/rw allowlists, TCP
-                    connect/bind denied at the kernel (ABI >= 4). NOT
-                    udp/netns/scopes unless reported — the name is the
-                    contract.
+                    connect/bind denied at the kernel (ABI >= 4),
+                    abstract-unix-socket + signal scopes handled
+                    (ABI >= 6). On x86_64 hosts a classic-BPF seccomp
+                    filter is installed alongside the ruleset so UDP
+                    (SOCK_DGRAM), raw IP sockets and Multipath TCP
+                    (IPPROTO_MPTCP — Landlock ABI v8 ignores all three,
+                    landlock-lsm/linux#54) are denied EACCES at socket()
+                    creation: udp/raw/mptcp denied via seccomp-bpf,
+                    reported truthfully as caps["seccomp_net"]. NOT
+                    netns — the name is the contract.
   bwrap        — bubblewrap, full namespace confinement
   unshare_net  — unshare -rn (user + network namespace)
   plain        — stripped env + rlimits; honest wall on hosts where
@@ -60,7 +67,8 @@ def landlock_caps() -> dict:
     are confined to the allowlist but writes are NOT confined —
     reported, never hidden."""
     _landlock_enforces()      # ensure probed
-    return dict(_LANDLOCK_CAPS or {"mode": "none", "net": False, "abi": 0})
+    return dict(_LANDLOCK_CAPS or {"mode": "none", "net": False, "abi": 0,
+                                   "seccomp_net": False})
 
 
 def landlock_shim_cmd(spec_path: str, cmd: list[str]) -> list[str]:
@@ -115,7 +123,8 @@ def _landlock_enforces() -> bool:
     if _LANDLOCK_CACHE is not None:
         return _LANDLOCK_CACHE
     _LANDLOCK_CACHE = False
-    _LANDLOCK_CAPS = {"mode": "none", "net": False, "abi": 0}
+    _LANDLOCK_CAPS = {"mode": "none", "net": False, "abi": 0,
+                      "seccomp_net": False}
     for tier in _LANDLOCK_TIERS:
         caps = _probe_landlock_tier(tier)
         if caps is not None:

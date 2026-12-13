@@ -30,6 +30,13 @@ ABI struct truth (uapi/linux/landlock.h):
 x86_64 syscall numbers; exits 126 with the kernel's errno spelled out
 if even the degraded tier can't enforce, so the ladder probe falls
 through honestly. The spec file is unlinked before restriction.
+
+r18: when the spec activates network confinement, a classic-BPF
+seccomp filter (stdlib-only, no libseccomp, no CAP_SYS_ADMIN, no user
+namespaces) is installed next to the Landlock ruleset, denying
+AF_INET/AF_INET6 SOCK_DGRAM (UDP), SOCK_RAW and IPPROTO_MPTCP (262,
+landlock-lsm/linux#54) with EACCES — gaps Landlock ABI v8 does not
+see. Installation truth is reported in caps["seccomp_net"].
 """
 from __future__ import annotations
 
@@ -43,6 +50,8 @@ import struct
 import sys
 
 PR_SET_NO_NEW_PRIVS = 38
+PR_SET_SECCOMP = 22
+SECCOMP_MODE_FILTER = 2
 
 SYS_LL_CREATE_RULESET = 444
 SYS_LL_ADD_RULE = 445
@@ -73,6 +82,98 @@ _SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0
 _SCOPE_SIGNAL = 1 << 1
 
 _READ_FILE = 0x004
+
+# --- r18: seccomp-BPF network closure (classic BPF, stdlib only) ---
+# Landlock ABI v8 does NOT restrict UDP (SOCK_DGRAM), raw IP sockets or
+# Multipath TCP (landlock-lsm/linux#54); a classic-BPF seccomp filter
+# installed alongside the ruleset closes those gaps. Zero root, zero
+# user namespaces (works with apparmor_restrict_unprivileged_userns=1).
+AUDIT_ARCH_X86_64 = 0xC000003E
+__NR_SOCKET = 41
+AF_INET_NUM = 2
+AF_INET6_NUM = 10
+SOCK_DGRAM_NUM = 2
+SOCK_RAW_NUM = 3
+IPPROTO_MPTCP = 262
+SECCOMP_RET_ALLOW = 0x7FFF0000
+SECCOMP_RET_ERRNO = 0x00050000
+
+# BPF instruction classes (uapi/linux/filter.h)
+_BPF_LD_ABS_W = 0x20     # BPF_LD | BPF_W | BPF_ABS
+_BPF_JEQ = 0x15          # BPF_JMP | BPF_JEQ
+_BPF_RET = 0x06          # BPF_RET | BPF_K
+_BPF_AND_K = 0x54        # BPF_ALU | BPF_AND | BPF_K
+
+# seccomp_data field offsets (uapi/linux/seccomp.h)
+_SD_NR = 0
+_SD_ARCH = 4
+_SD_ARG0 = 16
+_SD_ARG1 = 24
+_SD_ARG2 = 32
+
+
+def _bpf(code: int, jt: int, jf: int, k: int) -> bytes:
+    """struct sock_filter { __u16 code; __u8 jt; __u8 jf; __u32 k; }."""
+    return struct.pack("<HBBI", code, jt, jf, k)
+
+
+def _build_seccomp_net_bpf() -> bytes:
+    """Classic BPF: on __NR_socket, deny AF_INET/AF_INET6 SOCK_DGRAM /
+    SOCK_RAW and IPPROTO_MPTCP with ERRNO|EACCES; allow everything else.
+    Jump offsets are computed against the fixed 15-instruction layout:
+       0 LD arch; 1 JEQ arch; 2 LD nr; 3 JEQ socket; 4 LD args[0];
+       5 JEQ AF_INET; 6 JEQ AF_INET6; 7 LD args[1]; 8 AND 0xf;
+       9 JEQ SOCK_DGRAM; 10 JEQ SOCK_RAW; 11 LD args[2]; 12 JEQ MPTCP;
+       13 RET ALLOW; 14 RET ERRNO|EACCES.
+    The socket ``type`` is masked with 0xf so flag-ORed creation paths
+    (SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC) are caught too."""
+    allow, deny = 13, 14
+
+    def off(i: int, target: int) -> int:
+        return target - i - 1
+
+    ins = [
+        _bpf(_BPF_LD_ABS_W, 0, 0, _SD_ARCH),
+        None,   # 1: JEQ AUDIT_ARCH_X86_64
+        _bpf(_BPF_LD_ABS_W, 0, 0, _SD_NR),
+        None,   # 3: JEQ __NR_socket
+        _bpf(_BPF_LD_ABS_W, 0, 0, _SD_ARG0),
+        None,   # 5: JEQ AF_INET
+        None,   # 6: JEQ AF_INET6
+        _bpf(_BPF_LD_ABS_W, 0, 0, _SD_ARG1),
+        _bpf(_BPF_AND_K, 0, 0, 0xF),
+        None,   # 9: JEQ SOCK_DGRAM
+        None,   # 10: JEQ SOCK_RAW
+        _bpf(_BPF_LD_ABS_W, 0, 0, _SD_ARG2),
+        None,   # 12: JEQ IPPROTO_MPTCP
+        _bpf(_BPF_RET, 0, 0, SECCOMP_RET_ALLOW),
+        _bpf(_BPF_RET, 0, 0, SECCOMP_RET_ERRNO | errno.EACCES),
+    ]
+    ins[1] = _bpf(_BPF_JEQ, 0, off(1, allow), AUDIT_ARCH_X86_64)
+    ins[3] = _bpf(_BPF_JEQ, 0, off(3, allow), __NR_SOCKET)
+    ins[5] = _bpf(_BPF_JEQ, 1, 0, AF_INET_NUM)       # INET -> skip to type check
+    ins[6] = _bpf(_BPF_JEQ, 0, off(6, allow), AF_INET6_NUM)
+    ins[9] = _bpf(_BPF_JEQ, off(9, deny), 0, SOCK_DGRAM_NUM)
+    ins[10] = _bpf(_BPF_JEQ, off(10, deny), 0, SOCK_RAW_NUM)   # else fall to proto
+    ins[12] = _bpf(_BPF_JEQ, off(12, deny), 0, IPPROTO_MPTCP)  # else fall to ALLOW
+    return b"".join(ins)
+
+
+def _install_seccomp_net_filter(libc) -> tuple[bool, str]:
+    """Install the socket filter via PR_SET_SECCOMP (requires only the
+    already-set NO_NEW_PRIVS — no CAP_SYS_ADMIN, no user namespaces).
+    Returns (installed, reason). ``buf``/``fprog`` stay alive locals
+    through the prctl call: the kernel copies the program during the
+    prctl, but ctypes must not reclaim the backing store mid-call."""
+    if platform.machine() != "x86_64":
+        return False, f"unsupported arch {platform.machine()}"
+    prog = _build_seccomp_net_bpf()
+    buf = ctypes.create_string_buffer(prog, len(prog))
+    # struct sock_fprog { unsigned short len; struct sock_filter *filter; }
+    fprog = struct.pack("<H6xQ", len(prog) // 8, ctypes.addressof(buf))
+    if libc.prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, fprog, 0, 0) != 0:
+        return False, f"prctl(SECCOMP) errno={ctypes.get_errno()}"
+    return True, ""
 
 
 def _fs_mask(abi: int) -> int:
@@ -258,6 +359,21 @@ def main(argv: list[str]) -> int:
               f"(errno={ctypes.get_errno()})", file=sys.stderr)
         return 126
 
+    # 2.5 r18: seccomp-BPF network closure — install alongside Landlock
+    # whenever network confinement is active. Landlock ABI v8 does not
+    # see UDP / SOCK_RAW / IPPROTO_MPTCP; the classic-BPF filter denies
+    # them with EACCES at socket() creation. Only net-active specs get
+    # it (an allow_net=True workload never reaches this shim — the
+    # parent wraps it plain), and on install failure the Landlock
+    # enforcement stands alone with seccomp_net reported False.
+    seccomp_net = False
+    if spec.get("net", True):
+        seccomp_net, seccomp_reason = _install_seccomp_net_filter(libc)
+        if not seccomp_net:
+            print(f"landlock shim: seccomp net filter NOT installed "
+                  f"({seccomp_reason}) — Landlock governs alone",
+                  file=sys.stderr)
+
     # 3-4. tier comes from the spec — the PARENT probes tiers with
     #      fresh processes (restrict_self is irreversible, so each
     #      candidate tier gets its own process; no in-process laddering)
@@ -273,9 +389,11 @@ def main(argv: list[str]) -> int:
     if fd is None:
         print(f"landlock shim: {caps}", file=sys.stderr)
         return 126
+    assert isinstance(caps, dict)
 
     # 5. report what was ACTUALLY enforced (written pre-restriction;
     #    full mode would deny the write itself afterwards)
+    caps["seccomp_net"] = seccomp_net
     caps_path = spec.get("caps_file")
     if caps_path:
         try:
