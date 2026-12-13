@@ -249,15 +249,15 @@
    "difficulty": "medium"
   },
   "r17": {
-   "status": "IN_PROGRESS",
+   "status": "LANDED",
    "title": "Landlock NET_PORT Confinement and Plain-HTTP Egress Proxy (Generators / Tier 2)",
    "ticket": ".factory/tickets/r17_landlock_egress_proxy.md",
    "receipt": ".factory/receipts/r17_landlock_egress_proxy.md",
    "claimed_by": "hermes-glm",
    "opened": "2026-12-11T02:23:02.047259+00:00",
    "claimed_at": "2026-12-13T03:33:13.868287+00:00",
-   "landed_at": null,
-   "commit": null,
+   "landed_at": "2026-12-13T04:05:39.882193+00:00",
+   "commit": "45c97b2",
    "files": [
     "src/harness_first/common/_landlock_exec.py",
     "src/harness_first/common/isolation.py",
