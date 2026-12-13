@@ -35,3 +35,4 @@
 {"actor": "operator", "rung_registered": {"rung": "r17", "difficulty": "medium"}, "ts": "2026-12-11T02:23:02.048216+00:00"}
 {"actor": "operator", "rung_registered": {"rung": "r18", "difficulty": "medium"}, "ts": "2026-12-13T01:19:22.415812+00:00"}
 {"actor": "factory-tick", "tick": {"rung": "r16", "wake": "change", "resuming": false, "builder_exit": 0, "verify": "pass", "head_before": "b70a5e889d8d", "head_after": "0ee385c05f0b", "receipt": ".factory/receipts/r16_verifier_sentinel.md", "rung_status": "LANDED", "receipt_sidecar": null}, "ts": "2026-12-13T02:41:44.539141+00:00"}
+{"actor": "factory-tick", "tick_failed": {"rung": "r17", "problem": "builder TIMEOUT after 1200s", "verify": null, "transient": true, "head_before": "a7befb29bf60", "head_after": null}, "ts": "2026-12-13T03:50:00.326716+00:00"}
