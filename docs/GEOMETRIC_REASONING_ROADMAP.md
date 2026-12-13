@@ -39,6 +39,14 @@ decision stands (qwen is grammar-robust but weak at strict coherence).
 **Exit gate:** ≥300 verified counterfactual pairs spanning ≥3 phrasing families
 per law + a held-out grammar-shift split (same method as this probe) reserved as
 the eval set. Measured baseline flip-rates recorded in a receipt.
+**— PASSED 2026-12-13.** 500 pairs landed (300 train + 100 held-out frame-dial
++ 100 frame×vocab, commit 4c8eeff, audited 400/400 through the official
+PairRecord.from_dict). Baselines measured on RTX 5090: 124M **0/80 strict**
+(constant-`False` degenerate, 0 parse failures; control on in-grammar prompts
+sane) and qwen2.5-coder:14b 24.3% strict / 35.7% rescued (v1) — vocabulary
+dial: no effect on 124M, within noise for qwen. Spatial layout reasoning is
+unheld by both incumbents; receipts in
+`~/.hermes/cache/scratch/sophontic-eval/GR_LANE_STATUS.md`.
 
 ## Phase 2 — Hardened Separation Loop (harness_first)
 
