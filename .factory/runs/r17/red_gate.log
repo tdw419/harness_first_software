@@ -1,0 +1,139 @@
+FFFFFFFFFF                                                               [100%]
+=================================== FAILURES ===================================
+________________ test_proxy_allows_allowlisted_host_and_audits _________________
+
+    def test_proxy_allows_allowlisted_host_and_audits():
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:69: ModuleNotFoundError
+_________________ test_proxy_denies_disallowed_host_and_audits _________________
+
+    def test_proxy_denies_disallowed_host_and_audits():
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:88: ModuleNotFoundError
+______________________ test_proxy_refuses_connect_tunnel _______________________
+
+    def test_proxy_refuses_connect_tunnel():
+        """MVP is plain HTTP only: CONNECT must be refused explicitly."""
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:103: ModuleNotFoundError
+_________________ test_proxy_distinct_inputs_distinct_outcomes _________________
+
+    def test_proxy_distinct_inputs_distinct_outcomes():
+        """DISTINCT-INPUT gate: allowed / disallowed / CONNECT give three
+        DISTINCT statuses (200, 403, 405) — identical outcomes for every
+        input would mean the allowlist is not doing the deciding."""
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:119: ModuleNotFoundError
+________________ test_proxy_never_logs_upstream_path_or_secrets ________________
+
+    def test_proxy_never_logs_upstream_path_or_secrets():
+        """Audit records carry host/port/decision/status — not raw request
+        material (no paths, no query strings)."""
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:143: ModuleNotFoundError
+_________________ test_landlock_child_connects_via_proxy_only __________________
+
+    @_NETPORT
+    def test_landlock_child_connects_via_proxy_only():
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:198: ModuleNotFoundError
+__________ test_verifier_pytest_gate_wraps_with_empty_allow_tcp_ports __________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x768511de3550>
+
+    def test_verifier_pytest_gate_wraps_with_empty_allow_tcp_ports(monkeypatch):
+        """WorktreeVerifier._pytest must wrap with allow_net=False AND an
+        explicitly EMPTY allow_tcp_ports — zero NET_PORT rules, ever."""
+        from harness_first.pipeline.verifier import WorktreeVerifier
+        import harness_first.pipeline.verifier as verifier_mod
+    
+        captured: dict = {}
+    
+        def _spy_wrap_cmd(level, cmd, **kwargs):
+            captured.update(kwargs)
+            return cmd        # unwrapped: we only inspect, don't execute
+    
+        monkeypatch.setattr(verifier_mod, "wrap_cmd", _spy_wrap_cmd)
+        v = WorktreeVerifier(repo_path=".", timeout_s=30)
+        v._pytest(wt=v.repo, targets=("tests/test_egress_proxy.py",))
+        assert captured.get("allow_net") is False
+>       assert "allow_tcp_ports" in captured, (
+            "verifier gate must pass allow_tcp_ports explicitly")
+E       AssertionError: verifier gate must pass allow_tcp_ports explicitly
+E       assert 'allow_tcp_ports' in {'allow_net': False, 'ro_paths': ['/'], 'rw_paths': ['/home/jericho/projects/zion/projects/harness_first_software', '/home/jericho/.hermes/cache/scratch/hfs_home_jy2v9drk'], 'scopes': True}
+
+tests/test_egress_proxy.py:240: AssertionError
+_________ test_verifier_shaped_confinement_kernel_denies_localhost_tcp _________
+
+    @_NETPORT
+    def test_verifier_shaped_confinement_kernel_denies_localhost_tcp():
+        """The exact confinement shape _pytest() uses (allow_net=False, no
+        NET_PORT rules) kernel-denies a TCP connect to a LISTENING
+        localhost port — EACCES, not a fallback or an empty pass."""
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+        try:
+            child = (
+                "import socket, sys\n"
+                "try:\n"
+                "    s = socket.socket(); s.connect(('127.0.0.1', %d))\n"
+                "    print('TCP_ALLOWED')\n"
+                "except PermissionError:\n"
+                "    print('TCP_DENIED')\n" % port
+            )
+>           cmd = wrap_cmd(IsolationLevel.LANDLOCK,
+                           ["python3", "-c", child],
+                           allow_net=False, allow_tcp_ports=(),
+                           ro_paths=["/"], rw_paths=[])
+E                          TypeError: wrap_cmd() got an unexpected keyword argument 'allow_tcp_ports'
+
+tests/test_egress_proxy.py:263: TypeError
+_________ test_wrap_cmd_accepts_allow_tcp_ports_and_spec_carries_them __________
+
+tmp_path = PosixPath('/home/jericho/.hermes/cache/scratch/pytest-of-jericho/pytest-1713/test_wrap_cmd_accepts_allow_tc0')
+
+    def test_wrap_cmd_accepts_allow_tcp_ports_and_spec_carries_them(tmp_path):
+        """The spec JSON the shim receives must carry allow_tcp_ports when
+        given — and NOTHING (no key / empty) when not. Two-state."""
+        from harness_first.common.isolation import _landlock_spec
+>       spec = json.loads(open(_landlock_spec(
+            ro=["/"], rw=[], net=True, scopes=False, tier="full",
+            allow_tcp_ports=(46111, 46112))).read())
+E       TypeError: _landlock_spec() got an unexpected keyword argument 'allow_tcp_ports'
+
+tests/test_egress_proxy.py:279: TypeError
+__________________ test_proxy_context_manager_clean_teardown ___________________
+
+    def test_proxy_context_manager_clean_teardown():
+        """TWO-STATE: the server thread exists WHILE the proxy is open and
+        is gone (thread joined, socket refused) after the with-block."""
+>       from harness_first.common.egress_proxy import AllowlistEgressProxy
+E       ModuleNotFoundError: No module named 'harness_first.common.egress_proxy'
+
+tests/test_egress_proxy.py:293: ModuleNotFoundError
+=========================== short test summary info ============================
+FAILED tests/test_egress_proxy.py::test_proxy_allows_allowlisted_host_and_audits
+FAILED tests/test_egress_proxy.py::test_proxy_denies_disallowed_host_and_audits
+FAILED tests/test_egress_proxy.py::test_proxy_refuses_connect_tunnel - Module...
+FAILED tests/test_egress_proxy.py::test_proxy_distinct_inputs_distinct_outcomes
+FAILED tests/test_egress_proxy.py::test_proxy_never_logs_upstream_path_or_secrets
+FAILED tests/test_egress_proxy.py::test_landlock_child_connects_via_proxy_only
+FAILED tests/test_egress_proxy.py::test_verifier_pytest_gate_wraps_with_empty_allow_tcp_ports
+FAILED tests/test_egress_proxy.py::test_verifier_shaped_confinement_kernel_denies_localhost_tcp
+FAILED tests/test_egress_proxy.py::test_wrap_cmd_accepts_allow_tcp_ports_and_spec_carries_them
+FAILED tests/test_egress_proxy.py::test_proxy_context_manager_clean_teardown
+10 failed in 0.27s
