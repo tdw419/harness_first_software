@@ -65,6 +65,9 @@ _FS_FILE_ONLY = 0x001 | 0x002 | 0x004 | _FS_TRUNCATE | _FS_IOCTL_DEV
 _NET_BIND_TCP = 1 << 0
 _NET_CONNECT_TCP = 1 << 1
 
+# rule types (landlock_add_rule)
+LL_RULE_NET_PORT = 2      # ABI >= 4: struct landlock_net_port_attr
+
 # handled_access_scopes bits (ABI 6)
 _SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0
 _SCOPE_SIGNAL = 1 << 1
@@ -131,6 +134,28 @@ def _add_rule(libc, ruleset_fd: int, path: str, access: int) -> None:
         os.close(pfd)
 
 
+def _pack_net_port_rule(port: int) -> bytes:
+    """struct landlock_net_port_attr { __u64 allowed_access;
+    __u64 port } — port in HOST byte order, 4th landlock_add_rule arg
+    is flags (must be 0), never a size."""
+    return struct.pack("<QQ", _NET_CONNECT_TCP, port)
+
+
+def _add_net_port_rule(libc, ruleset_fd: int, port: int) -> None:
+    """Grant CONNECT_TCP (never BIND_TCP) on one TCP port, ABI >= 4."""
+    rule = _pack_net_port_rule(port)
+    rc = _syscall(libc, SYS_LL_ADD_RULE, ctypes.c_long(ruleset_fd),
+                  ctypes.c_long(LL_RULE_NET_PORT),
+                  ctypes.c_char_p(rule), ctypes.c_uint64(0))
+    if os.environ.get("HFS_LANDLOCK_DEBUG"):
+        print(f"[ll-debug] add_rule net_port={port} "
+              f"access={_NET_CONNECT_TCP:#x} rc={rc} "
+              f"errno={ctypes.get_errno()}", file=sys.stderr)
+    if rc != 0:
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err), f"tcp/{port}")
+
+
 def _create_ruleset(libc, abi: int, fs: int, net: int, scopes: int) -> int:
     attr = _pack_attrs(abi, fs, net, scopes)
     return _syscall(libc, SYS_LL_CREATE_RULESET, ctypes.c_char_p(attr),
@@ -175,11 +200,22 @@ def _build_ruleset(libc, spec: dict, abi: int, full: bool, with_net: bool):
             # grants no read/write access to real state; _add_rule strips
             # directory-only bits automatically on non-directory inodes.
             _add_rule(libc, fd, "/dev/null", rw_mask)
+        # r17: LANDLOCK_RULE_NET_PORT allowlist — CONNECT_TCP only, and
+        # ONLY while the net bits survived ruleset creation (a kernel
+        # that refused the net bits denies everything, which is the
+        # safe direction; the ports must NOT be reported as allowed).
+        net_ports: list[int] = []
+        if net_bits and abi >= 4:
+            for port in spec.get("allow_tcp_ports") or []:
+                if isinstance(port, int) and 1 <= port <= 65535:
+                    _add_net_port_rule(libc, fd, port)
+                    net_ports.append(port)
     except OSError as exc:
         os.close(fd)
         return None, f"add_rule failed ({exc})"
     return fd, {"mode": mode_of(full), "net": bool(net_bits),
-                "abi": abi, "scopes": bool(scopes_bits)}
+                "abi": abi, "scopes": bool(scopes_bits),
+                "net_ports": net_ports}
 
 
 def mode_of(full: bool) -> str:

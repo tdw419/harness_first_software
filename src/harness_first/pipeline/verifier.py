@@ -316,10 +316,13 @@ class WorktreeVerifier:
         # landlock: kernel-enforced FS confinement — the whole host is
         # read-only except the allowlisted rw paths; TCP connect/bind is
         # denied. scopes off when X11 is passed: X can ride abstract
-        # sockets.
+        # sockets. allow_tcp_ports=() is r17's load-bearing invariant:
+        # verifier gates are STRICTLY zero-network — zero NET_PORT
+        # rules, the proxy allowlist is a Tier-2/Generator-only escape.
         argv = wrap_cmd(self.net_level, argv, allow_net=False,
                         ro_paths=["/"], rw_paths=rw,
-                        scopes=not self.pass_display)
+                        scopes=not self.pass_display,
+                        allow_tcp_ports=())
         try:
             proc = subprocess.run(
                 argv, cwd=str(wt), env=env, capture_output=True,

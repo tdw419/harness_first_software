@@ -40,11 +40,13 @@ class IsolationLevel(str, Enum):
 
 def _landlock_spec(ro: list[str], rw: list[str], net: bool = True,
                    scopes: bool = True, caps_file: str = "",
-                   tier: str = "read_only") -> str:
+                   tier: str = "read_only",
+                   allow_tcp_ports: tuple[int, ...] = ()) -> str:
     fd, path = tempfile.mkstemp(prefix="hfs_landlock_", suffix=".json")
     with os.fdopen(fd, "w") as fh:
         json.dump({"ro": ro, "rw": rw, "net": net, "scopes": scopes,
-                   "caps_file": caps_file, "tier": tier}, fh)
+                   "caps_file": caps_file, "tier": tier,
+                   "allow_tcp_ports": sorted(allow_tcp_ports)}, fh)
     return path
 
 
@@ -159,13 +161,21 @@ def probe(allow_net: bool = False) -> IsolationLevel:
 def wrap_cmd(level: IsolationLevel, cmd: list[str], allow_net: bool = False,
              ro_paths: list[str] | None = None,
              rw_paths: list[str] | None = None,
-             scopes: bool = True) -> list[str]:
+             scopes: bool = True,
+             allow_tcp_ports: tuple[int, ...] = ()) -> list[str]:
+    """``allow_tcp_ports`` (r17) is the Tier-2 egress escape hatch: TCP
+    CONNECT to exactly these ports stays kernel-allowed while every
+    other destination is Landlock-denied. Default () = strictly
+    zero-TCP — all existing callers (WorktreeVerifier gates, etc.)
+    keep blanket network denial. Only meaningful with the LANDLOCK
+    level on kernels with Landlock ABI >= 4; bind() is NEVER granted."""
     if level is IsolationLevel.LANDLOCK and not allow_net:
         _landlock_enforces()      # ensure tier probed
         spec = _landlock_spec(
             ro=ro_paths if ro_paths is not None else ["/"],
             rw=rw_paths if rw_paths is not None else [tempfile.gettempdir()],
-            net=not allow_net, scopes=scopes, tier=_LANDLOCK_TIER)
+            net=not allow_net, scopes=scopes, tier=_LANDLOCK_TIER,
+            allow_tcp_ports=allow_tcp_ports)
         return landlock_shim_cmd(spec, cmd)
     if level is IsolationLevel.BWRAP:
         args = [] if allow_net else ["--unshare-net"]
