@@ -285,6 +285,16 @@ def evaluate_scenario(state: Mapping[str, Any]) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _fmt_slide(dx: int, dy: int) -> str:
+    """Format a 2D pixel shift in natural English ('left by 100px', 'right by 40px and up by 20px')."""
+    parts: list[str] = []
+    if dx != 0:
+        parts.append(f"{'right' if dx > 0 else 'left'} by {abs(dx)}px")
+    if dy != 0:
+        parts.append(f"{'down' if dy > 0 else 'up'} by {abs(dy)}px")
+    return " and ".join(parts) if parts else "by 0px"
+
+
 def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
     """Render a deterministic spatial scenario in one of 5 distinct phrasing styles.
 
@@ -318,7 +328,7 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"On the desktop, {ws_name} spans {ws_rect} and holds tile {t_name} "
                 f"currently sitting at {t_rect} (while {d_name} sits off to the side at {d_rect}). "
                 f"Nothing is allowed to stick outside {ws_name}'s edges. "
-                f"If we slide {t_name} right by {dx}px and down by {dy}px, "
+                f"If we slide {t_name} {_fmt_slide(dx, dy)}, "
                 f"does it still fit completely inside {ws_name}? Reply True or False."
             )
         if phrasing == "declarative_spec":
@@ -614,20 +624,44 @@ def _build_state_pair(
     if law == "containment":
         w = rng.randrange(200, 460, 20)
         h = rng.randrange(180, 360, 20)
-        if rng.random() < 0.5:
-            margin = rng.randrange(80, 220, 20)
+        # Cover all 4 edges (right/left/bottom/top) and both tight-boundary & wide-magnitude jumps.
+        direction = rng.choice(("right", "left", "bottom", "top"))
+        if rng.random() < 0.6:
+            overshoot = rng.choice([20, 40, 80])
+        else:
+            overshoot = rng.choice([200, 500, 1000, 2000])
+        if direction == "right":
+            max_m = min(600, ws.x2 - w - 40)
+            margin = rng.randrange(80, max_m + 1, 20)
             x1 = ws.x2 - w - margin
             y1 = rng.randrange(40, ws.y2 - h - 40, 20)
             dx_ok, dy_ok = margin - rng.choice([0, 20, 40]), 0
-            dx_bad, dy_bad = margin + rng.choice([20, 40, 80]), 0
+            dx_bad, dy_bad = margin + overshoot, 0
             flip_note = "increase dx past workspace right edge"
-        else:
-            margin = rng.randrange(60, 180, 20)
+        elif direction == "left":
+            max_m = min(600, ws.x2 - w - 40)
+            margin = rng.randrange(80, max_m + 1, 20)
+            x1 = ws.x1 + margin
+            y1 = rng.randrange(40, ws.y2 - h - 40, 20)
+            dx_ok, dy_ok = -(margin - rng.choice([0, 20, 40])), 0
+            dx_bad, dy_bad = -(margin + overshoot), 0
+            flip_note = "decrease dx past workspace left edge"
+        elif direction == "bottom":
+            max_m = min(340, ws.y2 - h - 40)
+            margin = rng.randrange(60, max_m + 1, 20)
             x1 = rng.randrange(40, ws.x2 - w - 40, 20)
             y1 = ws.y2 - h - margin
             dx_ok, dy_ok = 0, margin - rng.choice([0, 20, 40])
-            dx_bad, dy_bad = 0, margin + rng.choice([20, 40, 80])
+            dx_bad, dy_bad = 0, margin + overshoot
             flip_note = "increase dy past workspace bottom edge"
+        else:  # top
+            max_m = min(340, ws.y2 - h - 40)
+            margin = rng.randrange(60, max_m + 1, 20)
+            x1 = rng.randrange(40, ws.x2 - w - 40, 20)
+            y1 = ws.y1 + margin
+            dx_ok, dy_ok = 0, -(margin - rng.choice([0, 20, 40]))
+            dx_bad, dy_bad = 0, -(margin + overshoot)
+            flip_note = "decrease dy past workspace top edge"
         orig = {
             "law": law,
             "workspace": {"name": ws_name, "rect": ws.to_dict()},
@@ -688,10 +722,12 @@ def _build_state_pair(
     elif law == "pinning":
         w = rng.randrange(220, 420, 20)
         h = rng.randrange(180, 340, 20)
-        x1 = rng.randrange(100, 360, 20)
-        y1 = rng.randrange(80, 260, 20)
-        dx = rng.choice([40, 60, 80, 100])
-        dy = rng.choice([0, 20, 40])
+        x1 = rng.randrange(120, ws.x2 - w - 120, 20)
+        y1 = rng.randrange(100, ws.y2 - h - 100, 20)
+        dx = rng.choice([-100, -80, -60, -40, 0, 40, 60, 80, 100])
+        dy = rng.choice([-80, -40, -20, 0, 20, 40, 80])
+        if dx == 0 and dy == 0:
+            dx = rng.choice([-60, 60])
         orig = {
             "law": law,
             "workspace": {"name": ws_name, "rect": ws.to_dict()},

@@ -22,6 +22,7 @@ from harness_first.pipeline.spatial_oracle import (
     evaluate_scenario,
     generate_pairs,
     main,
+    render_prompt,
     validate_pair_record,
     write_dataset_bundle,
 )
@@ -136,12 +137,53 @@ def test_phase1_exit_gate_300_pairs_multi_phrasing_and_held_out_split() -> None:
         assert r["original"]["prompt"] != r["perturbed"]["prompt"]
         validate_pair_record(r)
 
-    # Anti-shortcutting: both axes on containment and both bounds on capability_band appear
+    # Anti-shortcutting: all 4 edges on containment and both bounds on capability_band appear
     notes = {r["ext"]["x-perturbation"] for r in flips}
     assert any("right edge" in n for n in notes)
+    assert any("left edge" in n for n in notes)
     assert any("bottom edge" in n for n in notes)
+    assert any("top edge" in n for n in notes)
     assert any("mem_limit" in n for n in notes)
     assert any("mem_base" in n for n in notes)
+
+
+def test_four_direction_wide_magnitude_and_natural_conversational_wording() -> None:
+    """Cycle-7 expansion: negative ±dx/±dy shifts, wide magnitudes, and natural English directions."""
+    # Direct conversational rendering check — never emits 'right by -100px'
+    left_state = {
+        "law": "containment",
+        "workspace": {"name": "W", "rect": {"x1": 0, "y1": 0, "x2": 1600, "y2": 900}},
+        "target": {"name": "T", "rect": {"x1": 80, "y1": 100, "x2": 380, "y2": 300}},
+        "distractor": {"name": "D", "rect": {"x1": 500, "y1": 500, "x2": 600, "y2": 600}},
+        "action": {"dx": -100, "dy": 0},
+    }
+    assert evaluate_scenario(left_state) is False
+    conv_left = render_prompt(left_state, "conversational")
+    assert "left by 100px" in conv_left
+    assert "right by -" not in conv_left
+
+    up_right_state = {**left_state, "action": {"dx": 40, "dy": -120}}
+    assert evaluate_scenario(up_right_state) is False
+    conv_ur = render_prompt(up_right_state, "conversational")
+    assert "right by 40px and up by 120px" in conv_ur
+
+    # Generated corpus includes negative shifts, wide-magnitude jumps (>=500), and negative pinning shifts
+    c_pairs = generate_pairs(120, seed=123, laws=("containment",), phrasings=("canonical", "conversational"), hold_ratio=0.0)
+    c_prompts = [p["original"]["prompt"] + " " + p["perturbed"]["prompt"] for p in c_pairs]
+    assert any("dx=-" in s for s in c_prompts)
+    assert any("dy=-" in s for s in c_prompts)
+    assert any("left by " in s for s in c_prompts)
+    assert any("up by " in s for s in c_prompts)
+    assert all("right by -" not in s and "down by -" not in s for s in c_prompts)
+    # Wide-magnitude jump (>= 500px) present
+    import re
+    deltas = [abs(int(m)) for s in c_prompts for m in re.findall(r"d[xy]=(-?\d+)", s)]
+    assert max(deltas) >= 500
+
+    p_pairs = generate_pairs(60, seed=124, laws=("pinning",), phrasings=("canonical",), hold_ratio=0.0)
+    p_prompts = [p["original"]["prompt"] for p in p_pairs]
+    assert any("dx=-" in s for s in p_prompts)
+    assert any("dy=-" in s for s in p_prompts)
 
 
 def test_validate_pair_record_rejects_malformed_records() -> None:
