@@ -284,6 +284,24 @@
         "README.md"
       ],
       "difficulty": "medium"
+    },
+    "r19": {
+      "status": "LANDED",
+      "title": "Land hardened Ollama judge adapter + Judge-vs-Oracle harvest gate",
+      "ticket": ".factory/tickets/r19_ollama_judge.md",
+      "receipt": ".factory/receipts/r19_ollama_judge.md",
+      "claimed_by": "operator",
+      "opened": "2026-12-14T07:06:49-06:00",
+      "claimed_at": "2026-12-14T07:06:49-06:00",
+      "landed_at": "2026-12-15T06:56:30-06:00",
+      "commit": "5b67022",
+      "files": [
+        "src/harness_first/pipeline/ollama_judge.py",
+        "tests/test_ollama_judge.py",
+        ".factory/tickets/r19_ollama_judge.md",
+        ".factory/tickets/r20_ollama_export_smoke.md"
+      ],
+      "difficulty": "medium"
     }
   },
   "infra_notes": [
