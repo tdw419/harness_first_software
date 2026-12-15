@@ -304,20 +304,21 @@
       "difficulty": "medium"
     },
     "r20": {
-      "status": "IN_PROGRESS",
+      "status": "LANDED",
       "title": "Ollama GGUF export helper + live smoke gate for geos-reasoner-v0",
       "ticket": ".factory/tickets/r20_ollama_export_smoke.md",
       "receipt": ".factory/receipts/r20_ollama_export_smoke.md",
       "claimed_by": "operator",
       "opened": "2026-12-14T07:06:49-06:00",
       "claimed_at": "2026-12-15T07:02:10-06:00",
-      "landed_at": "",
-      "commit": "",
+      "landed_at": "2026-12-15T07:02:38-06:00",
+      "commit": "91f134e",
       "files": [
         "src/harness_first/pipeline/export_ollama.py",
         "tests/test_export_ollama.py",
         "pyproject.toml",
-        "README.md"
+        "README.md",
+        ".factory/receipts/r20_ollama_export_smoke.md"
       ],
       "difficulty": "medium"
     }
