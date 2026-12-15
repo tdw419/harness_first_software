@@ -1,7 +1,8 @@
 # Geometric Reasoning Roadmap — Decision-Gated, Post-Probe
 
 - **Date:** 2026-12-13
-- **Status:** ACTIVE — Phase 0 RESOLVED by measurement; Branch B selected
+- **Status:** ACTIVE — Phases 0–2 complete; Branch B selected; Box Track B2
+  Steps 1–3 passed; live desktop mount delegated to the GeOS lane
 - **Companion:** `docs/2026-12-12-geometric-reasoning-separation-architecture.md`
 - **Probe receipts:** `~/.hermes/cache/scratch/sophontic-eval/PROBE_RECEIPT.md`
 
@@ -59,6 +60,14 @@ unheld by both incumbents; receipts in
    without userns (host verified: apparmor_restrict_unprivileged_userns=1).
 3. PairRecord/v1 paired coding evals over WorktreeVerifier for Ollama/ACP agents.
 
+**— COMPLETED 2026-12-15.** The schema-validated Front Door and route metrics
+are covered by the repository suite; r18 landed layered Landlock + seccomp-BPF
+network closure; r19 landed the hardened five-law Ollama judge adapter; and r20
+landed the adapter→GGUF→Ollama export helper plus a real five-law live smoke
+gate. The promoted `geos-reasoner-v0` wiring gate returned `status=ok` for all
+five laws. Accuracy remains owned by the deterministic oracle and held-out
+paired evaluation, not by the smoke examples.
+
 ## Phase 3 — Live GeOS Integration (ONLY after rung321–326 clears)
 
 1. Stage the 5 spatial laws into geometry_os_glyph in verified Glyph v3 dialect
@@ -70,6 +79,21 @@ unheld by both incumbents; receipts in
    Box Adapter on the RTX 5090 using Oracle #1 + Oracle #2 + curated wordbase.db
    triples (5k–20k slice, not 1.33M). Never train on Sophontic Part III records.
 
+### Phase 3b Track B2 measured state (2026-12-14/15)
+
+- **Step 1 LANDED (`586d6f8`):** pure-stdlib D=32 box geometry, asymmetric
+  containment/disjointness, explicit degenerate abstention, bit-exact Hilbert
+  RGBA atlas packing, and the matching log-volume WGSL query kernel.
+- **Step 2 PASS:** the fresh 300-concept synthetic taxonomy/antonym box model
+  reached 595/720 = 82.6%, clearing its ≥80% gate.
+- **Step 3 PASS:** RTX 5090 WGSL execution matched the unpacked-f32 Python
+  oracle on 710/710 verdicts (max absolute statistic delta 7.91e-06, zero NaNs)
+  and measured 0.42 ms per 10,000 warm queries with compile/upload excluded.
+- **Step 4 DELEGATED:** the desktop mount ticket is staged as DRAFT in the
+  `geometry_os_glyph` lane. Its prerequisite rungs 321–326 are LANDED, but that
+  lane currently owns active later work; only its builder may promote the
+  ticket. Do not duplicate or auto-promote it from this repository.
+
 **Exit gate for any trained core:** ≥90% strict flips on the held-out
 grammar-shift split — the bar the 124M failed at 34.5% — plus ≥95% in-grammar.
 
@@ -78,4 +102,5 @@ grammar-shift split — the bar the 124M failed at 34.5% — plus ≥95% in-gram
 - Licenses: PairRecord/v1 CC-BY-4.0 (attribution); Sophontic code/checkpoints
   BSD-3-Clause + patent reservation; Part III recorded eval data: no training.
 - KVM owns serial Linux virtualization; GPU compute owns parallel geometry.
-- No factory ticket queue beyond DRAFT r18 until Phase 1 gates pass.
+- Factory promotion remains evidence-gated: DRAFT work is never auto-promoted,
+  and cross-lane integration is performed only by the owning lane's builder.
