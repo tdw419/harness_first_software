@@ -80,7 +80,16 @@ def _wait_result(proc: subprocess.Popen, req_id: int, name: str,
     while True:
         msg = _read_message(proc, deadline, cancel, timeout_s)
         if msg is None:
-            rc = proc.poll()
+            # EOF and child-exit notification are separate kernel events.  The
+            # pipe can become readable at EOF a few microseconds before Popen
+            # can reap the final status, so a single poll() races and can
+            # misreport an already-exiting child as "running".  Give that
+            # status one normal polling quantum to settle without allowing a
+            # child that deliberately closes stdout to stall the handshake.
+            try:
+                rc = proc.wait(timeout=_POLL_S)
+            except subprocess.TimeoutExpired:
+                rc = proc.poll()
             tail = _stderr_tail(err_f)
             raise LLMError(
                 f"{name}: stream ended during {phase} "
