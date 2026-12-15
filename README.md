@@ -241,6 +241,7 @@ src/harness_first/
     verifier.py       git-worktree 3-gate proof ladder (RED/GREEN/SUITE)
     pipeline.py       boundary router (plugin vs core) + human Apply gate
     llm.py            OPTIONAL thin dual-mode LLM adapter (env-configured)
+    export_ollama.py  adapter -> GGUF -> Ollama + five-law live smoke
     corpus.py         JSONL training capture (accepted + rejected, 0600)
     discovery.py      bounded installed-harness scan + absolute-path binding
 tests/              89 tests incl. end-to-end two-tier pipeline + gates
@@ -557,6 +558,28 @@ background worker thread (the mainloop stays responsive) and reports
 `sft_records` / `dpo_pairs` / `scrubbed_count` / `parse_warnings` plus
 the `0600` output paths inline when it finishes — the exact dataset the
 CLI above produces.
+
+## Geometric judge export: `harness-first-ollama-export`
+
+Promote a gated LoRA adapter into a repeatable local Ollama model:
+
+```bash
+harness-first-ollama-export \
+  --adapter /path/to/final_adapter \
+  --output-dir /path/to/export-cache \
+  --merge-python /path/to/ml-environment/bin/python \
+  --converter /path/to/llama.cpp/convert_hf_to_gguf.py
+```
+
+The helper hashes `adapter_config.json` plus `adapter_model.safetensors`
+before reusing a merged/GGUF cache, writes the Modelfile from the same
+`SYSTEM_PROMPT` used by the judge adapter, runs `ollama create`, then sends one
+schema-valid IR for each of the five laws through `FrontDoorRouter` and the
+live `/api/generate` transport. Completion requires five `status=ok` results.
+Judge/oracle agreement is printed and recorded but is deliberately not the
+wiring gate: deterministic oracle evaluation remains authoritative. Merge
+dependencies (`torch`, `transformers`, and `peft`) live only in the explicitly
+supplied external Python environment; the harness runtime remains stdlib-only.
 
 ## Feedback layer: local rule memory (FTS5)
 
