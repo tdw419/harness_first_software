@@ -1,0 +1,46 @@
+{
+  "schema": "harness-first/box-handoff/v1",
+  "source_commit": "586d6f81272a812fcd7b895b209bd17e01bc889a",
+  "files": {
+    "box_step2_boxes.json": {
+      "bytes": 405879,
+      "sha256": "bffb83bc0045956cee310564da844d01c3decf91ba10d10091afaf96283b56a8"
+    },
+    "box_step2_receipt.json": {
+      "bytes": 214,
+      "sha256": "4d5432675e5d5db6dd6c3f127f296da50e0a1cfa420e9d44a1d806911bd030e8"
+    },
+    "box_step3_receipt.json": {
+      "bytes": 183,
+      "sha256": "ea80b9e77a18d20246e61f6c232fde5447623397a3d10c9cd541ae56c3a9e203"
+    },
+    "geos_boxes.rts.png": {
+      "bytes": 72766,
+      "sha256": "362e8da7d96748d7868af57f2a810552c5d6ca0d3e3d0e66ea2b8b8f0ca08615"
+    }
+  },
+  "sources": {
+    "src/harness_first/pipeline/box_substrate.py": {
+      "sha256": "344036df3b354cb7d2e9a0ee295f78869e5e2d9951280de7f0a75f3a5b05f708"
+    },
+    "src/harness_first/pipeline/box_query.wgsl": {
+      "sha256": "4c2dd767e2a85b598026b87b85c515fff49c8b7c2e086969f88cbe3a9e7783fa"
+    }
+  },
+  "metrics": {
+    "box_step2_receipt.json": {
+      "gate_pass": true,
+      "ok": 595,
+      "tot": 720,
+      "concepts": 300
+    },
+    "box_step3_receipt.json": {
+      "agree": 710,
+      "total": 710,
+      "nan": 0,
+      "count": 10000,
+      "png": "geos_boxes.rts.png",
+      "png_bytes": 72766
+    }
+  }
+}

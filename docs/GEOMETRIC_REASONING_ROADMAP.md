@@ -89,6 +89,9 @@ paired evaluation, not by the smoke examples.
 - **Step 3 PASS:** RTX 5090 WGSL execution matched the unpacked-f32 Python
   oracle on 710/710 verdicts (max absolute statistic delta 7.91e-06, zero NaNs)
   and measured 0.42 ms per 10,000 warm queries with compile/upload excluded.
+- **Handoff PINNED:** `docs/box_substrate_handoff.json` locks the four artifact
+  hashes/sizes, both Python/WGSL source hashes, and ten Step-2/3 receipt fields;
+  `harness-first-box-handoff` verifies the bundle before cross-lane use.
 - **Step 4 DELEGATED:** the desktop mount ticket is staged as DRAFT in the
   `geometry_os_glyph` lane. Its prerequisite rungs 321–326 are LANDED, but that
   lane currently owns active later work; only its builder may promote the

@@ -242,6 +242,7 @@ src/harness_first/
     pipeline.py       boundary router (plugin vs core) + human Apply gate
     llm.py            OPTIONAL thin dual-mode LLM adapter (env-configured)
     export_ollama.py  adapter -> GGUF -> Ollama + five-law live smoke
+    box_handoff.py    hash/source/metric pins for Track-B2 mount artifacts
     corpus.py         JSONL training capture (accepted + rejected, 0600)
     discovery.py      bounded installed-harness scan + absolute-path binding
 tests/              89 tests incl. end-to-end two-tier pipeline + gates
@@ -580,6 +581,18 @@ Judge/oracle agreement is printed and recorded but is deliberately not the
 wiring gate: deterministic oracle evaluation remains authoritative. Merge
 dependencies (`torch`, `transformers`, and `peft`) live only in the explicitly
 supplied external Python environment; the harness runtime remains stdlib-only.
+
+Before handing the trained box atlas to the GeOS lane, verify the artifact
+directory against the committed Step-2/3 hashes, source pins, and receipt
+metrics:
+
+```bash
+harness-first-box-handoff /path/to/box-artifact-directory
+```
+
+The canonical manifest is `docs/box_substrate_handoff.json`. A mismatch in any
+artifact byte count/hash, Python/WGSL source hash, gate count, NaN count, atlas
+name, or latency-query count fails closed before the desktop mount can begin.
 
 ## Feedback layer: local rule memory (FTS5)
 
