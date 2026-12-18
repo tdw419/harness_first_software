@@ -149,6 +149,28 @@ Understanding **data dependencies** prevents building on the wrong layer:
 
 - **Structural OOD is still open:** Wait for the Structural-OOD benchmark arm before committing a multi-rung factory roadmap to any specific 124M checkpoint.
 - **Front-door parsing ceiling:** In the Separation Hypothesis hybrid, if the front-door LLM misparses an ambiguous idiom into the wrong constraint, the geometric Judge faithfully solves the wrong constraint.
+
+---
+
+## 8. The Separation Test: MEASURED (2026-12-17) — 99.3% end-to-end on zero-overlap blind Eval B
+
+Section 1's verdict ("neither model is a judge on its own") was a hypothesis on borrowed checkpoints. We then built our own two-tier stack and measured it end-to-end. Full receipts: `~/.hermes/cache/scratch/sophontic-eval/GR_LANE_STATUS.md`; audit script: `evalb_audit.py` (exact-rng builder replication, assert-verified).
+
+**Architecture:** `qwen2.5-coder:14b-64k` Front Door (extracts canonical scenario JSON from an open-world English memo — synonym binding: welded/bolted→pinned, ferried→shift, hull/bay→workspace) → `so.render_prompt(state, 'canonical')` → **geos-reasoner-v0** (our own 1.5B DPO/SFT ladder, 1.65 GB q8_0) answers CHECK-protocol on the canonical rendering.
+
+**Eval B** (200 sides, 5 laws, zero-overlap blind set, seed 0xBEEF19) required a ground-truth audit first — exact-rng builder replication found **two builder defects** that made 52 sides unanswerable-by-construction (40 containment memos omitted the target rect; 12 disjointness memos hid the BIT_LOCK flag behind a hardcoded "loose" word). Those are voided, not guessed; the builder is fixed for Eval B v2. The remaining 148 sides' sealed answers match the frozen oracle on all 200 (0 mismatches) — ground truth is sound.
+
+| Arm | Score on the 148 valid sides |
+|---|---:|
+| Standalone 1.5B, C19 (best SFT) | **70.9%** (FA 33 / FD 10) |
+| Standalone 1.5B, C20 DPO | **66.9%** (FA 30 / FD 19) |
+| **14B Front Door → v0 Judge** | **99.3%** (147/148, FA 0 / FD 1 — sole miss: one lod_zoom false-deny) |
+
+Per-law end-to-end: capability_band 40/40, disjointness 28/28, lod_zoom 39/40, pinning 40/40. Front-door extraction fidelity alone: 143/147 = **97.3%** — Section 7's "front-door parsing ceiling" concern is now a measured 2.7% residual, and three of the failure classes that initially looked like extraction errors were harness contract flaws, not model errors (unnamed-workspace promotion, band-rect over-demanding schema, degenerate distractor fields).
+
+**What this proves:** the blind bottleneck of every 1.5B cycle (c16→c20: canonical 64→89, blind Eval B stuck at 62–71%) was open-world English phrasing, not geometry or arithmetic. A 14B semantic front door + a small canonical-math judge clears 99.3% blind — the ≥85 bar no standalone 1.5B configuration ever met. The 99.3% is in-distribution for the judge *by design*: the judge only ever answers canonical-rendered prompts, and the front door normalizes unseen English into that distribution. The novelty being measured is the front door's fidelity on phrasing the judge never sees.
+
+**Honest boundaries:** one judge model, one blind set, 148 sides; the two-tier loop adds a 14B inference hop per query; C21 GRPO on the standalone 1.5B is cancelled as dead weight — the ladder forward is front-door deployments or a larger judge.
 - **License hygiene:**
   - `PairRecord/v1` schema & docs: **CC-BY-4.0** (free to adopt with attribution).
   - `SophonticAI/Geometric-Reasoner-124M` code & checkpoints: **BSD-3-Clause** (with explicit patent reservation); **recorded evaluation packets (Part III)** allow viewing, reproduction, and aggregate reporting only — **never train on Sophontic's recorded eval records** without written permission. Always generate fresh training/eval pairs from permissive open sources (e.g., `sileod/reasoning-core` MIT or your own lexicon/corpus).
