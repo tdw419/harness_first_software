@@ -1,0 +1,71 @@
+{
+  "grammar_shift": {
+    "per_law": {
+      "capability_band": {
+        "correct": 8,
+        "parse_error": 0,
+        "wrong": 0
+      },
+      "containment": {
+        "correct": 7,
+        "parse_error": 0,
+        "wrong": 1
+      },
+      "disjointness": {
+        "correct": 5,
+        "parse_error": 0,
+        "wrong": 3
+      },
+      "lod_zoom": {
+        "correct": 7,
+        "parse_error": 0,
+        "wrong": 1
+      },
+      "pinning": {
+        "correct": 6,
+        "parse_error": 0,
+        "wrong": 2
+      }
+    },
+    "totals": {
+      "correct": 33,
+      "parse_error": 0,
+      "wrong": 7
+    }
+  },
+  "in_grammar": {
+    "per_law": {
+      "capability_band": {
+        "correct": 12,
+        "parse_error": 0,
+        "wrong": 0
+      },
+      "containment": {
+        "correct": 10,
+        "parse_error": 0,
+        "wrong": 2
+      },
+      "disjointness": {
+        "correct": 9,
+        "parse_error": 0,
+        "wrong": 3
+      },
+      "lod_zoom": {
+        "correct": 12,
+        "parse_error": 0,
+        "wrong": 0
+      },
+      "pinning": {
+        "correct": 9,
+        "parse_error": 0,
+        "wrong": 3
+      }
+    },
+    "totals": {
+      "correct": 52,
+      "parse_error": 0,
+      "wrong": 8
+    }
+  },
+  "model": "geos-reasoner-v0"
+}

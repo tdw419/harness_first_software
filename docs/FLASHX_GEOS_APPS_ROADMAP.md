@@ -34,17 +34,14 @@
 
 ---
 
-## Phase 0 — Stage Wiring & Arc-2 Visual Boot Proof *(In Flight)*
+## Phase 0 — Stage Wiring & Arc-2 Visual Boot Proof *(DONE 2026-12-18)*
 
 - **Scope:**
   1. ~~Land `flashx` `rung014`~~ **DONE** (LANDED `4b5d2a63`; queue reconciliation pending).
   2. ~~Author **`geos_cockpit.rts.png`**~~ **DONE** (compiled, round-trip + census GREEN).
-  3. Boot `geos_cockpit.rts.png` inside a real Geometry OS tenant on `:1` — **the live gate** (`rung397`, IN_PROGRESS).
-  4. **Universal mounting rails (runtime ladder in flight):** `rung397` (`:1` cockpit boot) → `rung398` (click `(x, y)` pump payload extension + full decimal `pixelcalc_fx`, Option (a) adjudicated) → `rung399` (universal `.rts.png` mounter at `(x, y)` with fail-closed SHA-corruption refusal + per-tile `MAX_APIS=8`) — the ladder that turns the staged 4-tile fleet into mounted tiles.
-- **Exit Gate:**
-  - Deterministic round-trip SHA on `geos_cockpit.rts.png` **(met)**
-  - `xdotool`-verified window identity + non-black present-buffer pixel receipt on `:1`
-  - Live tab click (`page:status` → `page:boxes` → `page:factory`) + live `api:host_status` bytes rendered in the body widget
+  3. ~~Boot `geos_cockpit.rts.png` inside a real Geometry OS tenant on `:1`~~ **DONE** (`rung397` LANDED 11:59, receipt `.factory/receipts/rung397_RECEIPT.md`).
+  4. ~~**Universal mounting rails**~~ **DONE** — the full ladder LANDED with receipts: `rung397` (`:1` cockpit boot) → `rung398` (click `(x, y)` pump payload; `api:calc` 1+2=3 proved live) → `rung399` (universal `.rts.png` mounter at `(x, y)`, fail-closed SHA refusal, 7/7 GREEN) → `rung400` (restart survival, registry restored across process death, 3/3 GREEN) → `rung401` (8-tile scale proof: mounted, served, persisted, restored byte-identically with restore-time Law-2 disjointness; VERIFIED-WITH-RESIDUAL — order-derived blame, 2-of-8 draw census documented in receipt) → `rung402` (registry fsync-before-rename durability, RED→GREEN). Staged 4-tile fleet is now mountable side-by-side on `:1`.
+- **Exit Gate:** ~~deterministic round-trip SHA~~ **(met)**; live window identity, present-buffer pixels, and live tab clicks + `api:host_status` bytes **met per rung397/398 receipts**.
 
 ---
 
@@ -60,6 +57,7 @@
      - `api:factory_observe` → read-only lane queue summary (`geometry_os_glyph`, `harness_first`, `flashx`)
      - `api:deck_index` / `api:deck_c1..c3` → deck_fx JSON fixture reads (DECK §4; collapses to a single `api:deck_read` post-`rung398` via click `(x, y)`)
      - `api:rag_query` → read-only SQLite/FTS query returning witness-lettered passages (`[A]`, `[B]`) — not consumed by a staged tile yet; schedule with `rag_reader`
+  4. **Oracle #2b — Real-geometry reasoner corpus (MEASURED 2026-12-18):** `src/harness_first/pipeline/map_tile_corpus.py` turns the REAL `MountedTileRegistry` snapshots (`rung401`, 8 tiles) into strictly validated PairRecord/v1 counterfactuals — eval built from real scenes (scene-level LEAK LAW: `x-eval-blocklist=true`, train pool is synthetic grid compositions rejection-sampled against eval scene fingerprints). Zero-shot `geos-reasoner-v0` via the trained CHECK SYS (`ollama_judge`): **86.7% in-grammar (52/60), 82.5% grammar-shift (33/40)** — both below the exit gates (≥90% strict flips / ≥95% in-grammar); weakest law = disjointness (75% / 62%, touching-edge boundary). Frozen corpus + scores: `data/map_tile_corpus_v1/`. Training v1 on the disjointness/grammar gaps is the next reasoner work item; the hard gate (`tile_mount.rs` + oracle) is never bypassed either way.
 - **Exit Gate:**
   - Overlapping FlashX fixture fails export (`RED` → `GREEN` gate)
   - Recompiled fleet tiles show non-default per-widget colors in the manifest
