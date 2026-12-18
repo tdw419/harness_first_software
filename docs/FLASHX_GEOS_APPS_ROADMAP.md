@@ -7,6 +7,9 @@
   - `docs/2026-12-12-geometric-reasoning-separation-architecture.md`
   - `docs/SYSMON_FX_UI_SPEC.md` — clean-room §0a/§4/UI_SPEC for the first
     Phase-2-class app tile (Target #3, reference = own host; 2026-12-18)
+  - `docs/DECK_FX_UI_SPEC.md` — clean-room §0a/§4/UI_SPEC for the HyperCard-
+    style card-stack tile (Target #2, Phase-3 `geos_studio_mini` precursor;
+    2026-12-18)
 
 ---
 
