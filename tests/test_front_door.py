@@ -9,6 +9,8 @@ from harness_first.pipeline.front_door import (
     FrontDoorError,
     FrontDoorRouter,
     extract_json_object,
+    find_negations,
+    has_negation,
 )
 
 
@@ -229,4 +231,88 @@ def test_spatial_action_validates_all_five_laws_and_rejects_bad_ranges() -> None
     assert router.process(json.dumps(bad_zoom)).status == "schema_rejected"
     bad_band = {**cases[3], "target": {**cases[3]["target"], "mem_base": 8192, "mem_limit": 4096}}
     assert router.process(json.dumps(bad_band)).status == "schema_rejected"
+
+
+def test_zeroneg_has_negation_matches_contract_and_protects_logic_gates() -> None:
+    negated_samples = [
+        "There is no overlap here.",
+        "The tile is not pinned.",
+        "Never move a locked tile.",
+        "None of the bounds match.",
+        "Nobody edited this file.",
+        "Nothing sticks outside the workspace.",
+        "The tile sits nowhere near the edge.",
+        "Neither tile fits nor aligns.",
+        "Pinned tiles cannot resize.",
+        "Move cleanly without crossing the border.",
+        "No one altered the coordinates.",
+        "No-one unlocked the vault.",
+        "The tile isn't movable.",
+        "The window doesn't fit.",
+        "Do NOT skip validation.",
+    ]
+    for sample in negated_samples:
+        assert has_negation(sample) is True, f"expected negation in: {sample!r}"
+        assert find_negations(sample), f"expected matches in: {sample!r}"
+
+    clean_samples = [
+        "The tile remains completely enclosed inside Work_Main.",
+        "Pinned tiles stay stationary at their exact bounds.",
+        "The NOR gate and NAND gate drive the NOT gate cleanly.",
+        "All NOT gates invert their input signal.",
+    ]
+    for sample in clean_samples:
+        assert has_negation(sample) is False, f"unexpected negation in: {sample!r}"
+        assert find_negations(sample) == []
+
+
+def test_witness_claim_affirms_rejects_negation_and_never_invokes_judge() -> None:
+    router = FrontDoorRouter()
+    judge_calls: list[dict] = []
+
+    def spy_judge(ir: dict) -> str:
+        judge_calls.append(ir)
+        return "VERIFIED"
+
+    # Affirms with negation token -> schema_rejected, Judge never called
+    for bad_claim in (
+        "Terminal is not pinned in Work_Main",
+        "Pinned tiles cannot move during reflow",
+        "Tile stays inside without crossing the edge",
+        "Do NOT alter register r0",
+    ):
+        payload = {
+            "route": "witness_claim",
+            "claim": bad_claim,
+            "polarity": "affirms",
+            "witness_ids": ["A"],
+        }
+        dec = router.process(json.dumps(payload), allowed_witness_ids={"A"}, judge_fn=spy_judge)
+        assert dec.status == "schema_rejected", f"expected reject for {bad_claim!r}"
+        assert "negation" in dec.detail
+    assert judge_calls == []
+
+    # Affirms with clean affirmative phrasing (including protected logic-gate names) -> ok
+    good_affirms = {
+        "route": "witness_claim",
+        "claim": "Terminal stays inside Work_Main and feeds the NOR gate and NOT gate",
+        "polarity": "affirms",
+        "witness_ids": ["A"],
+    }
+    dec_ok = router.process(json.dumps(good_affirms), allowed_witness_ids={"A"}, judge_fn=spy_judge)
+    assert dec_ok.status == "ok"
+    assert dec_ok.verdict == "VERIFIED"
+    assert len(judge_calls) == 1
+
+    # Denies and conditional polarities remain permitted to mention negation
+    denies = {
+        "route": "witness_claim",
+        "claim": "Terminal is not pinned in Work_Main",
+        "polarity": "denies",
+        "witness_ids": ["A"],
+    }
+    dec_deny = router.process(json.dumps(denies), allowed_witness_ids={"A"}, judge_fn=spy_judge)
+    assert dec_deny.status == "ok"
+    assert len(judge_calls) == 2
+
 

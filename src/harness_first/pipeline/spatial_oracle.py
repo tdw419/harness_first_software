@@ -55,6 +55,7 @@ EXT_KEY_RE = re.compile(r"^x-[A-Za-z0-9_.-]+$")
 # Training phrasing families vs. strictly held-out grammar-shift eval families.
 TRAIN_PHRASING_FAMILIES: tuple[str, ...] = (
     "canonical",
+    "affirmative_canonical",
     "conversational",
     "declarative_spec",
 )
@@ -296,9 +297,10 @@ def _fmt_slide(dx: int, dy: int) -> str:
 
 
 def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
-    """Render a deterministic spatial scenario in one of 5 distinct phrasing styles.
+    """Render a deterministic spatial scenario in one of 6 distinct phrasing styles.
 
-    Train families: ``canonical``, ``conversational``, ``declarative_spec``.
+    Train families: ``canonical``, ``affirmative_canonical``, ``conversational``,
+    ``declarative_spec``.
     Held-out grammar-shift families: ``imperative_audit``, ``nested_clause``.
     """
     law = state["law"]
@@ -322,6 +324,16 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"(W.x1 <= A.x1, A.x2 <= W.x2, W.y1 <= A.y1, A.y2 <= W.y2). "
                 f"Action: shift {t_name} by dx={dx}, dy={dy}. "
                 f"Is this move valid? Answer True or False."
+            )
+        if phrasing == "affirmative_canonical":
+            return (
+                f"Workspace {ws_name} spans {ws_rect}. "
+                f"Tile {t_name} occupies {t_rect}. "
+                f"Background tile {d_name} occupies {d_rect}. "
+                f"Law: every tile stays completely enclosed within its workspace "
+                f"(W.x1 <= A.x1, A.x2 <= W.x2, W.y1 <= A.y1, A.y2 <= W.y2). "
+                f"Action: shift {t_name} by dx={dx}, dy={dy}. "
+                f"Does this move satisfy workspace containment? Answer True or False."
             )
         if phrasing == "conversational":
             return (
@@ -375,6 +387,19 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"Action: expand {t_name} right by +{dw}px. "
                 f"Is this expansion valid? Answer True or False."
             )
+        if phrasing == "affirmative_canonical":
+            lock_state = "pinned (stationary)" if state["target"]["pinned"] else "movable (free)"
+            return (
+                f"Workspace {ws_name} spans {ws_rect}. "
+                f"Tile {t_name} ({lock_state}) occupies {t_rect}. "
+                f"Peer tile {p_name} occupies {p_rect}. "
+                f"Background tile {d_name} occupies {d_rect}. "
+                f"Laws: {t_name} stays completely inside {ws_name}, keeps its interior disjoint from "
+                f"{p_name} (shared edges permitted, positive separation required on at least one axis), "
+                f"and honors its lock status (pinned tiles stay fixed at their exact bounds). "
+                f"Action: expand {t_name} rightward by +{dw}px. "
+                f"Does this expansion satisfy all three laws? Answer True or False."
+            )
         if phrasing == "conversational":
             return (
                 f"Inside {ws_name} ({ws_rect}), {t_name} is {t_pin} at {t_rect} and "
@@ -426,6 +451,17 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"Action: reflow {t_name} by dx={dx}, dy={dy}. "
                 f"Is this reflow allowed? Answer True or False."
             )
+        if phrasing == "affirmative_canonical":
+            state_word = "PINNED (stationary)" if pinned else "MOVABLE (free)"
+            return (
+                f"Workspace {ws_name} spans {ws_rect}. "
+                f"Tile {t_name} is {state_word} at {t_rect}. "
+                f"Background tile {d_name} occupies {d_rect}. "
+                f"Law: pinned tiles remain fixed at their exact bounds during reflow; "
+                f"movable tiles may relocate anywhere inside {ws_name}. "
+                f"Action: reflow {t_name} by dx={dx}, dy={dy}. "
+                f"Does this reflow satisfy containment and pinning? Answer True or False."
+            )
         if phrasing == "conversational":
             lock_txt = "locked in place" if pinned else "free to move"
             return (
@@ -471,6 +507,14 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"otherwise it collapses into its parent workspace icon. "
                 f"Is {t_name} interactive at z={zoom:.2f}? Answer True or False."
             )
+        if phrasing == "affirmative_canonical":
+            return (
+                f"Tile {t_name} has world bounds {rect.fmt()} (width={rect.width}, height={rect.height}). "
+                f"Background tile {d_name} occupies {d_rect}. "
+                f"Camera zoom is z={zoom:.2f}. Legibility floor is MIN_PX={min_px}. "
+                f"Law: a tile stays interactive iff (width * z >= MIN_PX) and (height * z >= MIN_PX). "
+                f"Does {t_name} stay interactive at z={zoom:.2f}? Answer True or False."
+            )
         if phrasing == "conversational":
             return (
                 f"At zoom {zoom:.2f}x, {t_name} ({rect.width}x{rect.height} world units at {rect.fmt()}) "
@@ -513,6 +557,14 @@ def render_prompt(state: Mapping[str, Any], phrasing: str) -> str:
                 f"Law: a write of length L starting at addr is valid iff base <= addr and addr + L <= limit. "
                 f"Action: {t_name} attempts to write {w_len} bytes starting at byte {w_start}. "
                 f"Is this write inside {t_name}'s capability band? Answer True or False."
+            )
+        if phrasing == "affirmative_canonical":
+            return (
+                f"Tile {t_name} owns memory capability band [{base}, {limit}) (half-open bytes). "
+                f"Background tile {d_name} occupies {d_rect}. "
+                f"Law: a write of length L starting at addr is valid iff base <= addr and addr + L <= limit. "
+                f"Action: {t_name} writes {w_len} bytes starting at byte {w_start}. "
+                f"Does this write remain inside {t_name}'s capability band? Answer True or False."
             )
         if phrasing == "conversational":
             return (

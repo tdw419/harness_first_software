@@ -535,26 +535,37 @@ def build_synth_eval(
     count: int = 100,
     seed: int = 91_301,
     train_pool_path: Path | None = None,
+    phrasings: Sequence[str] = HELD_OUT_PHRASING_FAMILIES,
+    split_name: str = "map_eval_synth",
+    pair_id_prefix: str = "geos-map-syntheval",
+    exclude_paths: Sequence[Path] = (),
 ) -> list[dict[str, Any]]:
-    """Large-scale generalization probe: held-out phrasings on synthetic scenes.
+    """Large-scale generalization probe: specified phrasings on synthetic scenes.
 
     The real-registry grammar-shift split is only 20 pairs — too small to steer
     training decisions (2-4 record deltas are inside noise). This batch scales
-    the same probe 5x: strictly held-out phrasing families (never in any train
-    mix) over synthetic grid compositions of real footprints, uniform across
-    laws and ~50/50 flip-hold. Scenes are additionally rejection-sampled against
-    the train pool's fingerprints when ``train_pool_path`` is provided, so no
-    eval scene doubles as a training scene.
+    the same probe 5x over synthetic grid compositions of real footprints,
+    uniform across laws and ~50/50 flip-hold. Scenes are rejection-sampled
+    against the train pool's fingerprints (``train_pool_path``) and any
+    additional JSONL corpora in ``exclude_paths``, so no eval scene doubles as
+    a training or existing eval scene.
     """
+    if not phrasings:
+        raise ValueError("phrasings must be non-empty")
     if not _EVAL_SCENE_FINGERPRINTS:
         build_eval_from_registries(registry_paths, seed=seed - 1)
-    train_fps: set[str] = set()
-    if train_pool_path is not None and Path(train_pool_path).is_file():
-        for line in Path(train_pool_path).read_text().splitlines():
-            if line.strip():
-                fp = json.loads(line).get("ext", {}).get("x-scene-sha256")
-                if fp:
-                    train_fps.add(fp)
+    blocked_fps: set[str] = set()
+    fps_sources: list[Path] = []
+    if train_pool_path is not None:
+        fps_sources.append(Path(train_pool_path))
+    fps_sources.extend(Path(p) for p in exclude_paths)
+    for src_path in fps_sources:
+        if src_path.is_file():
+            for line in src_path.read_text(encoding="utf-8").splitlines():
+                if line.strip():
+                    fp = json.loads(line).get("ext", {}).get("x-scene-sha256")
+                    if fp:
+                        blocked_fps.add(fp)
     footprints: dict[str, tuple[int, int]] = {}
     for reg_path in registry_paths:
         for t in load_registry_tiles(reg_path):
@@ -568,10 +579,10 @@ def build_synth_eval(
     idx = 0
     while len(records) < count:
         scene = _sample_synthetic_scene(rng, fp_items)
-        if scene_fingerprint(scene) in train_fps:
+        if scene_fingerprint(scene) in blocked_fps:
             continue
         law = ALL_LAWS[idx % len(ALL_LAWS)]
-        phrasing = HELD_OUT_PHRASING_FAMILIES[(idx // len(ALL_LAWS)) % len(HELD_OUT_PHRASING_FAMILIES)]
+        phrasing = phrasings[(idx // len(ALL_LAWS)) % len(phrasings)]
         behavior = "hold" if idx % 2 else "flip"
         idx += 1
         orig, pert, note = _BUILDERS[law](rng, scene, behavior)
@@ -583,10 +594,12 @@ def build_synth_eval(
                 note,
                 behavior,
                 phrasing,
-                pair_id=f"geos-map-syntheval-{law}-{phrasing}-{len(records):04d}",
+                pair_id=f"{pair_id_prefix}-{law}-{phrasing}-{len(records):04d}",
                 source_artifact_sha256=artifact_sha,
-                source_item_id=f"syntheval:{len(records):04d}",
-                extra_ext={"x-split": "map_eval_synth"},
+                source_item_id=f"{split_name}:{len(records):04d}"
+                if split_name != "map_eval_synth"
+                else f"syntheval:{len(records):04d}",
+                extra_ext={"x-split": split_name},
             )
         except (RuntimeError, ValueError):
             continue  # builder produced a non-invariant pair; resample
@@ -601,12 +614,23 @@ def write_synth_eval(
     count: int = 100,
     seed: int = 91_301,
     train_pool_path: Path | None = None,
+    phrasings: Sequence[str] = HELD_OUT_PHRASING_FAMILIES,
+    split_name: str = "map_eval_synth",
+    pair_id_prefix: str = "geos-map-syntheval",
+    exclude_paths: Sequence[Path] = (),
 ) -> str:
     """Freeze the synth-eval batch to ``out_path``; returns its sha256."""
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     records = build_synth_eval(
-        registry_paths, count=count, seed=seed, train_pool_path=train_pool_path
+        registry_paths,
+        count=count,
+        seed=seed,
+        train_pool_path=train_pool_path,
+        phrasings=phrasings,
+        split_name=split_name,
+        pair_id_prefix=pair_id_prefix,
+        exclude_paths=exclude_paths,
     )
     body = "".join(_canonical_json(r) + "\n" for r in records)
     out_path.write_text(body, encoding="utf-8")

@@ -1,0 +1,38 @@
+{
+  "artifact": "map_eval_affirmative_synth.jsonl",
+  "behaviors": {
+    "flip": 52,
+    "hold": 48
+  },
+  "benchmark": "geos-map-tile-corpus-v1",
+  "bytes": 280605,
+  "count": 100,
+  "excluded_scene_sources": [
+    "map_train_pool.jsonl",
+    "map_eval_synth.jsonl",
+    "map_eval_real.jsonl",
+    "map_eval_real_grammar_shift.jsonl"
+  ],
+  "laws": {
+    "capability_band": 20,
+    "containment": 21,
+    "disjointness": 18,
+    "lod_zoom": 20,
+    "pinning": 21
+  },
+  "leak_law": "derived strictly from the 5 formal spatial law definitions; synthetic scenes rejection-sampled against real eval scenes, map_train_pool.jsonl, and map_eval_synth.jsonl; existing frozen eval artifacts untouched",
+  "negation_audit": {
+    "negations_found": 0,
+    "sides_checked": 200
+  },
+  "pair_id_prefix": "geos-map-affsynth",
+  "phrasings": {
+    "affirmative_canonical": 100
+  },
+  "registry_sources": [
+    "registry_post.json"
+  ],
+  "seed": 91401,
+  "sha256": "sha256:d30bba8697a989b7054b1063d8d89eda81f4516d25588a8e7ad1a76db8770e51",
+  "split_name": "map_eval_affirmative_synth"
+}

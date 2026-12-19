@@ -32,6 +32,45 @@ _ABSTAIN_KEYS = frozenset({"abstain", "reason"})
 _WITNESS_CLAIM_KEYS = frozenset({"route", "claim", "polarity", "witness_ids", "condition"})
 _RECT_KEYS = frozenset({"x1", "y1", "x2", "y2"})
 
+# ZeroNeg banned-token contract (exact parity with zeroneg/scripts/neglib.py).
+_ZERONEG_BANNED_TOKENS: tuple[str, ...] = (
+    "no",
+    "not",
+    "never",
+    "none",
+    "nobody",
+    "nothing",
+    "nowhere",
+    "neither",
+    "nor",
+    "cannot",
+    "without",
+    "no one",
+    "no-one",
+)
+_ZERONEG_BANNED_RE = re.compile(
+    r"\b(?:"
+    + "|".join(re.escape(t).replace(r"\ ", r"\s+") for t in _ZERONEG_BANNED_TOKENS)
+    + r")\b|\w+n't\b",
+    re.IGNORECASE,
+)
+_LOGIC_GATE_RE = re.compile(r"\bN(?:OR|AND)\b|\bNOT(?=\s+gates?\b)")
+
+
+def _protect_logic_terms(text: str) -> str:
+    """Mask uppercase digital-logic gate names (NOR/NAND, 'NOT gate(s)') before negation scan."""
+    return _LOGIC_GATE_RE.sub("LOGICTERM", text)
+
+
+def find_negations(text: str) -> list[str]:
+    """Return all ZeroNeg-banned negation tokens found in ``text``."""
+    return _ZERONEG_BANNED_RE.findall(_protect_logic_terms(text))
+
+
+def has_negation(text: str) -> bool:
+    """Return True iff ``text`` contains any ZeroNeg-banned negation token."""
+    return bool(_ZERONEG_BANNED_RE.search(_protect_logic_terms(text)))
+
 
 class FrontDoorError(ValueError):
     """Structured Front-Door rejection with a machine-readable error code."""
@@ -333,6 +372,14 @@ def validate_witness_claim(
             f"polarity must be one of {sorted(_VALID_POLARITIES)}",
             route=route,
         )
+    if polarity == "affirms":
+        neg_tokens = find_negations(claim)
+        if neg_tokens:
+            raise FrontDoorError(
+                "schema_rejected",
+                f"affirmative witness_claim contains negation token(s): {neg_tokens}",
+                route=route,
+            )
     raw_ids = payload["witness_ids"]
     if not isinstance(raw_ids, list) or not raw_ids:
         raise FrontDoorError(

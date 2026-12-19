@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from harness_first.pipeline.front_door import find_negations, has_negation
+from harness_first.pipeline.map_tile_corpus import write_synth_eval
 from harness_first.pipeline.spatial_oracle import (
     ALL_LAWS,
     HELD_OUT_PHRASING_FAMILIES,
@@ -219,3 +221,115 @@ def test_deterministic_bundle_and_cli_manifest_sha256(tmp_path: Path) -> None:
     for fname in ("train_pairs.jsonl", "grammar_shift_eval.jsonl"):
         digest = "sha256:" + hashlib.sha256((out2 / fname).read_bytes()).hexdigest()
         assert m2["artifacts"][fname]["sha256"] == digest
+
+
+def test_affirmative_canonical_zero_negation_across_all_five_laws() -> None:
+    """Z1 gate: affirmative_canonical is in TRAIN_PHRASING_FAMILIES and has 0 banned negations."""
+    assert "affirmative_canonical" in TRAIN_PHRASING_FAMILIES
+    assert "affirmative_canonical" not in HELD_OUT_PHRASING_FAMILIES
+
+    pairs = generate_pairs(
+        100,
+        seed=777,
+        phrasings=("affirmative_canonical",),
+        laws=ALL_LAWS,
+        hold_ratio=0.3,
+        split_name="z1_affirmative_test",
+    )
+    seen_laws: set[str] = set()
+    for rec in pairs:
+        validate_pair_record(rec)
+        seen_laws.add(rec["ext"]["x-law"])
+        for side in ("original", "perturbed"):
+            prompt = rec[side]["prompt"]
+            assert has_negation(prompt) is False, (
+                f"banned negation {find_negations(prompt)} in {rec['pair_id']} {side}: {prompt}"
+            )
+    assert seen_laws == set(ALL_LAWS)
+
+
+def test_write_synth_eval_affirmative_is_byte_stable_and_zero_negation(tmp_path: Path) -> None:
+    """Z1 synth-eval machinery produces byte-stable, zero-negation affirmative probes."""
+    reg = tmp_path / "registry.json"
+    reg.write_text(
+        json.dumps(
+            {
+                "tiles": [
+                    {"id": 1, "png": "geos_cockpit.rts.png", "x": 0, "y": 0, "w": 256, "h": 200, "overlay_bytes": 4096},
+                    {"id": 2, "png": "sysmon_fx.rts.png", "x": 320, "y": 0, "w": 256, "h": 200, "overlay_bytes": 4096},
+                    {"id": 3, "png": "deck_fx.rts.png", "x": 0, "y": 260, "w": 256, "h": 200, "overlay_bytes": 4096},
+                    {"id": 4, "png": "vault.rts.png", "x": 320, "y": 260, "w": 256, "h": 200, "overlay_bytes": 4096},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    out1 = tmp_path / "aff1.jsonl"
+    out2 = tmp_path / "aff2.jsonl"
+    sha1 = write_synth_eval(
+        out1,
+        [reg],
+        count=20,
+        seed=91_401,
+        phrasings=("affirmative_canonical",),
+        split_name="map_eval_affirmative_synth",
+        pair_id_prefix="geos-map-affsynth",
+    )
+    sha2 = write_synth_eval(
+        out2,
+        [reg],
+        count=20,
+        seed=91_401,
+        phrasings=("affirmative_canonical",),
+        split_name="map_eval_affirmative_synth",
+        pair_id_prefix="geos-map-affsynth",
+    )
+    assert sha1 == sha2
+    assert out1.read_bytes() == out2.read_bytes()
+
+    rows = [json.loads(line) for line in out1.read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert len(rows) == 20
+    for rec in rows:
+        validate_pair_record(rec)
+        assert rec["ext"]["x-phrasing"] == "affirmative_canonical"
+        for side, skey in (("original", "x-orig-state"), ("perturbed", "x-pert-state")):
+            assert has_negation(rec[side]["prompt"]) is False
+            state = json.loads(rec["ext"][skey])
+            assert rec[side]["answer"] == ("True" if evaluate_scenario(state) else "False")
+
+
+def test_frozen_affirmative_synth_probe_artifact_manifest_and_leak_law() -> None:
+    """Verify the frozen Z1 affirmative synth probe on disk matches its manifest with zero leak."""
+    corpus_dir = Path(__file__).resolve().parents[1] / "data" / "map_tile_corpus_v1"
+    probe_path = corpus_dir / "map_eval_affirmative_synth.jsonl"
+    manifest_path = corpus_dir / "map_eval_affirmative_synth.manifest.json"
+    assert probe_path.is_file() and manifest_path.is_file()
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    raw = probe_path.read_bytes()
+    assert len(raw) == manifest["bytes"]
+    assert "sha256:" + hashlib.sha256(raw).hexdigest() == manifest["sha256"]
+
+    rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    assert len(rows) == manifest["count"] == 100
+    probe_fps: set[str] = set()
+    for rec in rows:
+        validate_pair_record(rec)
+        assert rec["ext"]["x-phrasing"] == "affirmative_canonical"
+        assert rec["ext"]["x-split"] == "map_eval_affirmative_synth"
+        probe_fps.add(rec["ext"]["x-scene-sha256"])
+        for side, skey in (("original", "x-orig-state"), ("perturbed", "x-pert-state")):
+            assert has_negation(rec[side]["prompt"]) is False
+            state = json.loads(rec["ext"][skey])
+            assert rec[side]["answer"] == ("True" if evaluate_scenario(state) else "False")
+
+    for excluded in manifest["excluded_scene_sources"]:
+        other_path = corpus_dir / excluded
+        assert other_path.is_file()
+        other_fps = {
+            json.loads(line)["ext"]["x-scene-sha256"]
+            for line in other_path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and "x-scene-sha256" in json.loads(line)["ext"]
+        }
+        assert probe_fps.isdisjoint(other_fps), f"scene leak against {excluded}"
+
