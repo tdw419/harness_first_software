@@ -4,6 +4,7 @@
 - **Status:** ACTIVE — Phases 0–2 complete; Branch B selected; Box Track B2
   Steps 1–3 passed; live desktop mount delegated to the GeOS lane
 - **Companion:** `docs/2026-12-12-geometric-reasoning-separation-architecture.md`
+- **From-Scratch + ZeroNeg Guide:** `docs/2026-12-19-building-a-geometric-reasoner-from-scratch-with-zeroneg.md`
 - **Probe receipts:** `~/.hermes/cache/scratch/sophontic-eval/PROBE_RECEIPT.md`
 
 ## Phase 0 — Falsification Gate (COMPLETE, 2026-12-12/13)
