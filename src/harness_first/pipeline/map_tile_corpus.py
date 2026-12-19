@@ -469,11 +469,27 @@ def build_train_pool(
     count: int = 200,
     seed: int = 9_131,
     phrasings: Sequence[str] = TRAIN_PHRASING_FAMILIES,
+    law_weights: Mapping[str, float] | None = None,
 ) -> list[dict[str, Any]]:
-    """Train split: synthetic compositions over real footprints, eval-blocklisted scenes excluded."""
+    """Train split: synthetic compositions over real footprints, eval-blocklisted scenes excluded.
+
+    ``law_weights`` over-samples the laws where v0 measured weakest (default:
+    disjointness/pinning/containment emphasized, lod/capability thinned).
+    """
     # Prime the leak fence from the real scenes first.
     if not _EVAL_SCENE_FINGERPRINTS:
         build_eval_from_registries(registry_paths, seed=seed - 1)
+    weights = dict(
+        law_weights
+        or {
+            "containment": 0.25,
+            "disjointness": 0.35,
+            "pinning": 0.25,
+            "lod_zoom": 0.075,
+            "capability_band": 0.075,
+        }
+    )
+    laws_seq = [l for l in ALL_LAWS for _ in range(int(weights[l] * 1000))]
     footprints: dict[str, tuple[int, int]] = {}
     for reg_path in registry_paths:
         for t in load_registry_tiles(reg_path):
@@ -484,13 +500,15 @@ def build_train_pool(
     fp_items = list(footprints.items())
     rng = random.Random(seed)
     records: list[dict[str, Any]] = []
+    idx = 0
     while len(records) < count:
         scene = _sample_synthetic_scene(
             rng, [(n, w, h) for n, (w, h) in fp_items]
         )
-        law = ALL_LAWS[len(records) % len(ALL_LAWS)]
-        phrasing = phrasings[(len(records) // len(ALL_LAWS)) % len(phrasings)]
+        law = laws_seq[idx % len(laws_seq)]
+        phrasing = phrasings[(len(records) // len(laws_seq)) % len(phrasings)]
         behavior = "hold" if rng.random() < 0.2 else "flip"
+        idx += 1
         orig, pert, note = _BUILDERS[law](rng, scene, behavior)
         artifact_sha = _sha256_text(_canon(scene))
         try:

@@ -19,3 +19,6 @@ extensions/
 
 # OS / editor
 .DS_Store
+
+# Local model adapters / GGUF (never commit weights)
+models/

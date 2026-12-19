@@ -57,9 +57,12 @@ def _score_records(
     judge_fn = None if grammar_shift else make_ollama_judge(model=model, host=host, timeout_s=timeout_s)
     per_law: dict[str, dict[str, int]] = {}
     totals = {"correct": 0, "wrong": 0, "parse_error": 0}
+    per_record: list[dict[str, Any]] = []
+    flips = {"strict_ok": 0, "strict_broken": 0, "skipped": 0}
     for rec in rows:
         law = rec["ext"]["x-law"]
         bucket = per_law.setdefault(law, {"correct": 0, "wrong": 0, "parse_error": 0})
+        verdicts: dict[str, str] = {}
         for side_key, state_key in (("original", "x-orig-state"), ("perturbed", "x-pert-state")):
             expected = rec[side_key]["answer"]
             prompt = (
@@ -77,13 +80,33 @@ def _score_records(
                 bucket["parse_error"] += 1
                 totals["parse_error"] += 1
                 continue
+            verdicts[side_key] = verdict
             if verdict == expected:
                 bucket["correct"] += 1
                 totals["correct"] += 1
             else:
                 bucket["wrong"] += 1
                 totals["wrong"] += 1
-    return {"per_law": per_law, "totals": totals}
+        # Strict pair-flip gating: a record only counts if BOTH sides are right
+        # (flip records must flip True->False exactly; hold records must hold).
+        if len(verdicts) == 2:
+            ok = all(verdicts[s] == rec[s]["answer"] for s in ("original", "perturbed"))
+            flips["strict_ok" if ok else "strict_broken"] += 1
+        else:
+            flips["skipped"] += 1
+        per_record.append(
+            {
+                "pair_id": rec["pair_id"],
+                "law": law,
+                "expected_behavior": rec["expected_behavior"],
+                "expected": {s: rec[s]["answer"] for s in ("original", "perturbed")},
+                "verdicts": verdicts,
+                "strict_pair_ok": len(verdicts) == 2 and all(
+                    verdicts[s] == rec[s]["answer"] for s in ("original", "perturbed")
+                ),
+            }
+        )
+    return {"per_law": per_law, "totals": totals, "strict_flips": flips, "per_record": per_record}
 
 
 def main() -> int:
