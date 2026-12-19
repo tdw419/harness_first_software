@@ -122,6 +122,9 @@ def main() -> int:
         ("in_grammar", "map_eval_real.jsonl", False),
         ("grammar_shift", "map_eval_real_grammar_shift.jsonl", True),
     ]
+    synth_path = args.corpus / "map_eval_synth.jsonl"
+    if synth_path.is_file():
+        plan.append(("synth_eval", "map_eval_synth.jsonl", True))
     for name, fname, gs in plan:
         path = args.corpus / fname
         rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
@@ -132,7 +135,9 @@ def main() -> int:
         print(f"  {name}: {t['correct']}/{n} correct ({(t['correct'] / n if n else 0):.1%}), "
               f"parse_errors={t['parse_error']}", flush=True)
 
-    out = args.corpus / "v0_zero_shot_scores.json"
+    out = args.corpus / (
+        "v0_zero_shot_scores.json" if args.model == "geos-reasoner-v0" else f"{args.model}_scores.json"
+    )
     out.write_text(json.dumps(results, indent=2, sort_keys=True), encoding="utf-8")
     print(f"wrote {out}")
     return 0

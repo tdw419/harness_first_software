@@ -529,6 +529,90 @@ def build_train_pool(
     return records
 
 
+def build_synth_eval(
+    registry_paths: Sequence[Path],
+    *,
+    count: int = 100,
+    seed: int = 91_301,
+    train_pool_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Large-scale generalization probe: held-out phrasings on synthetic scenes.
+
+    The real-registry grammar-shift split is only 20 pairs — too small to steer
+    training decisions (2-4 record deltas are inside noise). This batch scales
+    the same probe 5x: strictly held-out phrasing families (never in any train
+    mix) over synthetic grid compositions of real footprints, uniform across
+    laws and ~50/50 flip-hold. Scenes are additionally rejection-sampled against
+    the train pool's fingerprints when ``train_pool_path`` is provided, so no
+    eval scene doubles as a training scene.
+    """
+    if not _EVAL_SCENE_FINGERPRINTS:
+        build_eval_from_registries(registry_paths, seed=seed - 1)
+    train_fps: set[str] = set()
+    if train_pool_path is not None and Path(train_pool_path).is_file():
+        for line in Path(train_pool_path).read_text().splitlines():
+            if line.strip():
+                fp = json.loads(line).get("ext", {}).get("x-scene-sha256")
+                if fp:
+                    train_fps.add(fp)
+    footprints: dict[str, tuple[int, int]] = {}
+    for reg_path in registry_paths:
+        for t in load_registry_tiles(reg_path):
+            footprints[t["name"]] = (
+                t["rect"]["x2"] - t["rect"]["x1"],
+                t["rect"]["y2"] - t["rect"]["y1"],
+            )
+    fp_items = [(n, w, h) for n, (w, h) in footprints.items()]
+    rng = random.Random(seed)
+    records: list[dict[str, Any]] = []
+    idx = 0
+    while len(records) < count:
+        scene = _sample_synthetic_scene(rng, fp_items)
+        if scene_fingerprint(scene) in train_fps:
+            continue
+        law = ALL_LAWS[idx % len(ALL_LAWS)]
+        phrasing = HELD_OUT_PHRASING_FAMILIES[(idx // len(ALL_LAWS)) % len(HELD_OUT_PHRASING_FAMILIES)]
+        behavior = "hold" if idx % 2 else "flip"
+        idx += 1
+        orig, pert, note = _BUILDERS[law](rng, scene, behavior)
+        artifact_sha = _sha256_text(_canon(scene))
+        try:
+            rec = _make_pair(
+                orig,
+                pert,
+                note,
+                behavior,
+                phrasing,
+                pair_id=f"geos-map-syntheval-{law}-{phrasing}-{len(records):04d}",
+                source_artifact_sha256=artifact_sha,
+                source_item_id=f"syntheval:{len(records):04d}",
+                extra_ext={"x-split": "map_eval_synth"},
+            )
+        except (RuntimeError, ValueError):
+            continue  # builder produced a non-invariant pair; resample
+        records.append(rec)
+    return records
+
+
+def write_synth_eval(
+    out_path: Path,
+    registry_paths: Sequence[Path],
+    *,
+    count: int = 100,
+    seed: int = 91_301,
+    train_pool_path: Path | None = None,
+) -> str:
+    """Freeze the synth-eval batch to ``out_path``; returns its sha256."""
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    records = build_synth_eval(
+        registry_paths, count=count, seed=seed, train_pool_path=train_pool_path
+    )
+    body = "".join(_canonical_json(r) + "\n" for r in records)
+    out_path.write_text(body, encoding="utf-8")
+    return _sha256_text(body)
+
+
 def write_map_corpus_bundle(
     out_dir: Path,
     registry_paths: Sequence[Path],

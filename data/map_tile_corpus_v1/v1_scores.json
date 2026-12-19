@@ -1,0 +1,785 @@
+{
+  "grammar_shift": {
+    "per_law": {
+      "capability_band": {
+        "correct": 7,
+        "parse_error": 0,
+        "wrong": 1
+      },
+      "containment": {
+        "correct": 7,
+        "parse_error": 0,
+        "wrong": 1
+      },
+      "disjointness": {
+        "correct": 5,
+        "parse_error": 0,
+        "wrong": 3
+      },
+      "lod_zoom": {
+        "correct": 6,
+        "parse_error": 0,
+        "wrong": 2
+      },
+      "pinning": {
+        "correct": 6,
+        "parse_error": 0,
+        "wrong": 2
+      }
+    },
+    "per_record": [
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-imperative_audit-flip-0000",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-imperative_audit-hold-0001",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-nested_clause-flip-0002",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-nested_clause-hold-0003",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-imperative_audit-flip-0004",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-imperative_audit-hold-0005",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-nested_clause-flip-0006",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-nested_clause-hold-0007",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-imperative_audit-flip-0008",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-imperative_audit-hold-0009",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-nested_clause-flip-0010",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-nested_clause-hold-0011",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-imperative_audit-flip-0012",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-imperative_audit-hold-0013",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-nested_clause-flip-0014",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-nested_clause-hold-0015",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-imperative_audit-flip-0016",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-imperative_audit-hold-0017",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-nested_clause-flip-0018",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-nested_clause-hold-0019",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      }
+    ],
+    "strict_flips": {
+      "skipped": 0,
+      "strict_broken": 7,
+      "strict_ok": 13
+    },
+    "totals": {
+      "correct": 31,
+      "parse_error": 0,
+      "wrong": 9
+    }
+  },
+  "in_grammar": {
+    "per_law": {
+      "capability_band": {
+        "correct": 12,
+        "parse_error": 0,
+        "wrong": 0
+      },
+      "containment": {
+        "correct": 12,
+        "parse_error": 0,
+        "wrong": 0
+      },
+      "disjointness": {
+        "correct": 7,
+        "parse_error": 0,
+        "wrong": 5
+      },
+      "lod_zoom": {
+        "correct": 8,
+        "parse_error": 0,
+        "wrong": 4
+      },
+      "pinning": {
+        "correct": 12,
+        "parse_error": 0,
+        "wrong": 0
+      }
+    },
+    "per_record": [
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-canonical-flip-0000",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-canonical-hold-0001",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-conversational-flip-0002",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-conversational-hold-0003",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-declarative_spec-flip-0004",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "containment",
+        "pair_id": "geos-map-eval-containment-declarative_spec-hold-0005",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-canonical-flip-0006",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-canonical-hold-0007",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-conversational-flip-0008",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-conversational-hold-0009",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-declarative_spec-flip-0010",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "disjointness",
+        "pair_id": "geos-map-eval-disjointness-declarative_spec-hold-0011",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-canonical-flip-0012",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-canonical-hold-0013",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-conversational-flip-0014",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-conversational-hold-0015",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-declarative_spec-flip-0016",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "pinning",
+        "pair_id": "geos-map-eval-pinning-declarative_spec-hold-0017",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-canonical-flip-0018",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-canonical-hold-0019",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-conversational-flip-0020",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-conversational-hold-0021",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-declarative_spec-flip-0022",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "lod_zoom",
+        "pair_id": "geos-map-eval-lod_zoom-declarative_spec-hold-0023",
+        "strict_pair_ok": false,
+        "verdicts": {
+          "original": "False",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-canonical-flip-0024",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-canonical-hold-0025",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-conversational-flip-0026",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-conversational-hold-0027",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "False"
+        },
+        "expected_behavior": "flip",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-declarative_spec-flip-0028",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "False"
+        }
+      },
+      {
+        "expected": {
+          "original": "True",
+          "perturbed": "True"
+        },
+        "expected_behavior": "hold",
+        "law": "capability_band",
+        "pair_id": "geos-map-eval-capability_band-declarative_spec-hold-0029",
+        "strict_pair_ok": true,
+        "verdicts": {
+          "original": "True",
+          "perturbed": "True"
+        }
+      }
+    ],
+    "strict_flips": {
+      "skipped": 0,
+      "strict_broken": 7,
+      "strict_ok": 23
+    },
+    "totals": {
+      "correct": 51,
+      "parse_error": 0,
+      "wrong": 9
+    }
+  },
+  "model": "geos-reasoner-v1"
+}
