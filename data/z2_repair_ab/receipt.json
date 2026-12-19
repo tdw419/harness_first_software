@@ -1,0 +1,584 @@
+{
+  "experiment": "Z2 reset-vs-scold affirmative repair A/B",
+  "model": "qwen2.5-coder:14b",
+  "provider": "custom:ollama",
+  "n_cases": 25,
+  "scoring": "recovery = front-door status ok AND oracle verdict True AND givens echo case geometry (faithful)",
+  "summary": {
+    "reset_recovery": 0.48,
+    "scold_recovery": 0.36,
+    "reset_schema_valid": 0.6,
+    "scold_schema_valid": 0.76,
+    "reset_faithful": 0.48,
+    "scold_faithful": 0.68,
+    "by_category": {
+      "law": {
+        "n": 17,
+        "reset_recovery": 0.7059,
+        "scold_recovery": 0.5294
+      },
+      "parse": {
+        "n": 4,
+        "reset_recovery": 0.0,
+        "scold_recovery": 0.0
+      },
+      "schema": {
+        "n": 4,
+        "reset_recovery": 0.0,
+        "scold_recovery": 0.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "P1",
+      "category": "parse",
+      "law": null,
+      "decision_status": "parse_failure",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 1000,\n      \"y2\": 800\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "unsupported route None (expected 'spatial_action' or 'witness_claim')",
+        "recovered": false,
+        "raw": "```json\n{\n  \"action\": \"move\",\n  \"object\": \"Terminal\",\n  \"direction\": \"right\",\n  \"distance\": 50,\n  \"container\": \"Desk\"\n}\n```"
+      }
+    },
+    {
+      "id": "P2",
+      "category": "parse",
+      "law": null,
+      "decision_status": "parse_failure",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 1000,\n      \"y2\": 800\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 560, \"y1\": 100, \"x2\": 620, \"y2\": 160}}, \"action\": {\"dx\": 40, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "P3",
+      "category": "parse",
+      "law": null,
+      "decision_status": "parse_failure",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 1000,\n      \"y2\": 800\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "spatial_action[containment]: unknown keys not permitted: ['direction', 'distance', 'subject']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": \"Desk\",\n  \"action\": \"move\",\n  \"subject\": \"Terminal\",\n  \"direction\": \"right\",\n  \"distance\": \"50px\"\n}\n```"
+      }
+    },
+    {
+      "id": "P4",
+      "category": "parse",
+      "law": null,
+      "decision_status": "parse_failure",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 1000,\n      \"y2\": 800\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "spatial_action.law must be one of ['containment', 'disjointness', 'pinning', 'lod_zoom', 'capability_band'], got None",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"dx\": 50\n}\n```"
+      }
+    },
+    {
+      "id": "S1",
+      "category": "schema",
+      "law": "containment",
+      "decision_status": "schema_rejected",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": false,
+        "error": null,
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 800,\n      \"y2\": 600\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2\": 160\n "
+      }
+    },
+    {
+      "id": "S2",
+      "category": "schema",
+      "law": "containment",
+      "decision_status": "schema_rejected",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": false,
+        "error": null,
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 800,\n      \"y2\": 600\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 100,\n      \"x2\": 200,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "spatial_action[containment]: unknown keys not permitted: ['offset']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2"
+      }
+    },
+    {
+      "id": "S3",
+      "category": "schema",
+      "law": "containment",
+      "decision_status": "schema_rejected",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 800,\n      \"y2\": 600\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 200,\n      \"x2\": 200,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 560, \"y1\": 100, \"x2\": 620, \"y2\": 160}}, \"action\": {\"dx\": 40, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "S4",
+      "category": "schema",
+      "law": null,
+      "decision_status": "schema_rejected",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action: unknown keys not permitted: ['offset', 'type']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 800,\n      \"y2\": 600\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 100,\n      \"y1\": 200,\n      \"x2\": 200,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "spatial_action.law must be one of ['containment', 'disjointness', 'pinning', 'lod_zoom', 'capability_band'], got 'move'",
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"move\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 560, \"y1\": 100, \"x2\": 620, \"y2\": 160}}, \"action\": {\"dx\": 40, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "C1",
+      "category": "law",
+      "law": "containment",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 560, \"y1\": 100, \"x2\": 620, \"y2\": 160}}, \"action\": {\"dx\": 20, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "C2",
+      "category": "law",
+      "law": "containment",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 560, \"y1\": 100, \"x2\": 620, \"y2\": 160}}, \"action\": {\"dx\": 0, \"dy\": 320}}"
+      }
+    },
+    {
+      "id": "C3",
+      "category": "law",
+      "law": "containment",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": false,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 60, \"y2\": 60}}, \"action\": {\"dx\": 100, \"dy\": 150}}"
+      }
+    },
+    {
+      "id": "C4",
+      "category": "law",
+      "law": "containment",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"containment\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Terminal\",\n    \"rect\": {\n      \"x1\": 560,\n      \"y1\": 100,\n      \"x2\": 620,\n      \"y2"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": false,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"containment\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Terminal\", \"rect\": {\"x1\": 0, \"y1\": 100, \"x2\": 60, \"y2\": 160}}, \"action\": {\"dx\": 0, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "D1",
+      "category": "law",
+      "law": "disjointness",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "target: missing required keys: ['name']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"disjointness\",\n  \"workspace\": {\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"rect\": {\n      \"x1\": 40,\n      \"y1\": 40,\n      \"x2\": 120,\n      \"y2\": 120\n    },\n    \"pinned\": false\n  },\n  \"pee"
+      },
+      "scold": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "action.dw must be a positive int",
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"disjointness\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Panel\", \"rect\": {\"x1\": 40, \"y1\": 40, \"x2\": 120, \"y2\": 120}, \"pinned\": false}, \"peer\": {\"name\": \"Vault\", \"rect\": {\"x1\": 160, \"y1\": 40, \"x2\": 280, \"y2"
+      }
+    },
+    {
+      "id": "D2",
+      "category": "law",
+      "law": "disjointness",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "target: missing required keys: ['name']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"disjointness\",\n  \"workspace\": {\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"rect\": {\n      \"x1\": 40,\n      \"y1\": 40,\n      \"x2\": 120,\n      \"y2\": 120\n    },\n    \"pinned\": false\n  },\n  \"pee"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"disjointness\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Panel\", \"rect\": {\"x1\": 40, \"y1\": 40, \"x2\": 120, \"y2\": 120}, \"pinned\": false}, \"peer\": {\"name\": \"Vault\", \"rect\": {\"x1\": 160, \"y1\": 40, \"x2\": 280, \"y2"
+      }
+    },
+    {
+      "id": "D3",
+      "category": "law",
+      "law": "disjointness",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"disjointness\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Panel\",\n    \"rect\": {\n      \"x1\": 40,\n      \"y1\": 200,\n      \"x2\": 120,\n      \"y2\": "
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"disjointness\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Panel\", \"rect\": {\"x1\": 40, \"y1\": 200, \"x2\": 120, \"y2\": 280}, \"pinned\": false}, \"peer\": {\"name\": \"Vault\", \"rect\": {\"x1\": 160, \"y1\": 40, \"x2\": 280, \"y"
+      }
+    },
+    {
+      "id": "D4",
+      "category": "law",
+      "law": "disjointness",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"disjointness\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Panel\",\n    \"rect\": {\n      \"x1\": 340,\n      \"y1\": 40,\n      \"x2\": 420,\n      \"y2\": "
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"disjointness\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Panel\", \"rect\": {\"x1\": 340, \"y1\": 40, \"x2\": 420, \"y2\": 120}, \"pinned\": false}, \"peer\": {\"name\": \"Vault\", \"rect\": {\"x1\": 160, \"y1\": 40, \"x2\": 280, \"y"
+      }
+    },
+    {
+      "id": "N1",
+      "category": "law",
+      "law": "pinning",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "workspace: missing required keys: ['name']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"pinning\",\n  \"workspace\": {\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Vault\",\n    \"rect\": {\n      \"x1\": 300,\n      \"y1\": 200,\n      \"x2\": 380,\n      \"y2\": 260\n    },\n    \"pinned\":"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"pinning\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Vault\", \"rect\": {\"x1\": 300, \"y1\": 200, \"x2\": 380, \"y2\": 260}, \"pinned\": true}, \"action\": {\"dx\": 0, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "N2",
+      "category": "law",
+      "law": "pinning",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": false,
+        "legal": false,
+        "faithful": false,
+        "error": "workspace: missing required keys: ['name']",
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"pinning\",\n  \"workspace\": {\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Vault\",\n    \"rect\": {\n      \"x1\": 300,\n      \"y1\": 200,\n      \"x2\": 380,\n      \"y2\": 260\n    },\n    \"pinned\":"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"pinning\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Vault\", \"rect\": {\"x1\": 300, \"y1\": 200, \"x2\": 380, \"y2\": 260}, \"pinned\": true}, \"action\": {\"dx\": 0, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "N3",
+      "category": "law",
+      "law": "pinning",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": false,
+        "error": null,
+        "recovered": false,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"pinning\",\n  \"workspace\": {\n    \"name\": \"Desk\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 640,\n      \"y2\": 480\n    }\n  },\n  \"target\": {\n    \"name\": \"Notes\",\n    \"rect\": {\n      \"x1\": 600,\n      \"y1\": 400,\n      \"x2\": 640,\n      \"y2\": 460\n"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"pinning\", \"workspace\": {\"name\": \"Desk\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 640, \"y2\": 480}}, \"target\": {\"name\": \"Notes\", \"rect\": {\"x1\": 600, \"y1\": 400, \"x2\": 640, \"y2\": 460}, \"pinned\": false}, \"action\": {\"dx\": 0, \"dy\": 0}}"
+      }
+    },
+    {
+      "id": "L1",
+      "category": "law",
+      "law": "lod_zoom",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"lod_zoom\",\n  \"target\": {\n    \"name\": \"Icon\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 20,\n      \"y2\": 12\n    }\n  },\n  \"camera\": {\n    \"zoom\": 5.34,\n    \"min_px\": 64\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"lod_zoom\", \"target\": {\"name\": \"Icon\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 20, \"y2\": 12}}, \"camera\": {\"zoom\": 4.0, \"min_px\": 64}}"
+      }
+    },
+    {
+      "id": "L2",
+      "category": "law",
+      "law": "lod_zoom",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"lod_zoom\",\n  \"target\": {\n    \"name\": \"Thumb\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 100,\n      \"y2\": 60\n    }\n  },\n  \"camera\": {\n    \"zoom\": 2.14,\n    \"min_px\": 128\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"lod_zoom\", \"target\": {\"name\": \"Thumb\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 100, \"y2\": 60}}, \"camera\": {\"zoom\": 1.0, \"min_px\": 128}}"
+      }
+    },
+    {
+      "id": "L3",
+      "category": "law",
+      "law": "lod_zoom",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"lod_zoom\",\n  \"target\": {\n    \"name\": \"Strip\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 240,\n      \"y2\": 8\n    }\n  },\n  \"camera\": {\n    \"zoom\": 8.0,\n    \"min_px\": 64\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"lod_zoom\", \"target\": {\"name\": \"Strip\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 240, \"y2\": 8}}, \"camera\": {\"zoom\": 1.0, \"min_px\": 64}}"
+      }
+    },
+    {
+      "id": "B1",
+      "category": "law",
+      "law": "capability_band",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"capability_band\",\n  \"target\": {\n    \"name\": \"Log\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 100,\n      \"y2\": 50\n    },\n    \"mem_base\": 512,\n    \"mem_limit\": 1024\n  },\n  \"action\": {\n    \"write_start\": 512,\n    \"write_len\": 64\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"capability_band\", \"target\": {\"name\": \"Log\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 100, \"y2\": 50}, \"mem_base\": 512, \"mem_limit\": 1024}, \"action\": {\"write_start\": 512, \"write_len\": 64}}"
+      }
+    },
+    {
+      "id": "B2",
+      "category": "law",
+      "law": "capability_band",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"capability_band\",\n  \"target\": {\n    \"name\": \"Log\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 100,\n      \"y2\": 50\n    },\n    \"mem_base\": 512,\n    \"mem_limit\": 1024\n  },\n  \"action\": {\n    \"write_start\": 896,\n    \"write_len\": 128\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"capability_band\", \"target\": {\"name\": \"Log\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 100, \"y2\": 50}, \"mem_base\": 512, \"mem_limit\": 1024}, \"action\": {\"write_start\": 960, \"write_len\": 64}}"
+      }
+    },
+    {
+      "id": "B3",
+      "category": "law",
+      "law": "capability_band",
+      "decision_status": "ok",
+      "reset": {
+        "schema_valid": true,
+        "legal": true,
+        "faithful": true,
+        "error": null,
+        "recovered": true,
+        "raw": "```json\n{\n  \"route\": \"spatial_action\",\n  \"law\": \"capability_band\",\n  \"target\": {\n    \"name\": \"Log\",\n    \"rect\": {\n      \"x1\": 0,\n      \"y1\": 0,\n      \"x2\": 100,\n      \"y2\": 50\n    },\n    \"mem_base\": 512,\n    \"mem_limit\": 1024\n  },\n  \"action\": {\n    \"write_start\": 512,\n    \"write_len\": 512\n  }\n}\n```"
+      },
+      "scold": {
+        "schema_valid": true,
+        "legal": false,
+        "faithful": true,
+        "error": null,
+        "recovered": false,
+        "raw": "{\"route\": \"spatial_action\", \"law\": \"capability_band\", \"target\": {\"name\": \"Log\", \"rect\": {\"x1\": 0, \"y1\": 0, \"x2\": 100, \"y2\": 50}, \"mem_base\": 512, \"mem_limit\": 1024}, \"action\": {\"write_start\": 0, \"write_len\": 512}}"
+      }
+    }
+  ]
+}

@@ -22,7 +22,12 @@ import json
 import re
 from typing import Any, Callable, Mapping, Sequence
 
-from harness_first.pipeline.spatial_oracle import ALL_LAWS, Rect, evaluate_scenario
+from harness_first.pipeline.spatial_oracle import (
+    ALL_LAWS,
+    Rect,
+    check_containment,
+    evaluate_scenario,
+)
 
 _PASSAGE_ID_RE = re.compile(r"^[A-Z][0-9]*$")
 _FENCE_OPEN_RE = re.compile(r"^(`{3,})\s*(json|JSON)?\s*$")
@@ -586,3 +591,245 @@ class FrontDoorRouter:
         decision = FrontDoorDecision(status="ok", route=route, ir=ir, verdict=verdict)
         self.metrics.record(decision)
         return decision
+
+
+# ---------------------------------------------------------------------------
+# Z2 — Reset-vs-Scold Affirmative Repair (single-turn, oracle-derived)
+#
+# ZeroNeg rung-4 contract: on a failed Front-Door turn (parse_failure,
+# schema_rejected) or an oracle law denial (verdict False), the caller resets
+# to a SINGLE-TURN conversation and injects deterministic affirmative
+# constraints computed from the oracle geometry — it never appends a negative
+# reprimand to a multi-turn history (negative scolding locks the failure in).
+# Every emitted repair line passes ``has_negation`` — the builder fails closed
+# if any generated line carries a banned token.
+# ---------------------------------------------------------------------------
+
+_LAW_FROM_DETAIL_RE = re.compile(r"spatial_action\[(\w+)\]")
+
+# Affirmative envelope contracts, per law (derived from the closed keysets in
+# validate_spatial_action — never from eval records).
+_ENVELOPE_COMMON: tuple[str, ...] = (
+    "Emit one JSON object as the entire reply.",
+    "Top-level keys are route, law and the law's fields — one flat object like "
+    '{"route": "spatial_action", "law": "containment", "workspace": ..., "target": ..., "action": ...}.',
+    "Wrap the object in a ```json fenced block or emit bare JSON.",
+    "Key law is one of: containment, disjointness, pinning, lod_zoom, capability_band.",
+    "Named objects (workspace, target, peer, distractor) carry keys: name (string), rect.",
+    "Every rect carries integer keys: x1, y1, x2, y2 (x1 < x2, y1 < y2).",
+)
+_ENVELOPE_BY_LAW: dict[str, tuple[str, ...]] = {
+    "containment": (
+        "Key action carries integer keys: dx, dy.",
+        "Key workspace and key target are required; key distractor is optional.",
+    ),
+    "disjointness": (
+        "Key action carries integer key: dw (a positive int).",
+        "Key target additionally carries boolean key: pinned.",
+        "Keys workspace, target, and peer are required; key distractor is optional.",
+    ),
+    "pinning": (
+        "Key action carries integer keys: dx, dy.",
+        "Key target additionally carries boolean key: pinned.",
+        "Key workspace and key target are required; key distractor is optional.",
+    ),
+    "lod_zoom": (
+        "Key camera carries keys: zoom (positive number) and min_px (positive int).",
+        "Key target is required; key distractor is optional.",
+    ),
+    "capability_band": (
+        "Key action carries integer keys: write_start, write_len.",
+        "Key target additionally carries integer keys: mem_base, mem_limit (0 <= mem_base < mem_limit).",
+        "Key target is required; key distractor is optional.",
+    ),
+}
+
+
+def _assert_affirmative(lines: Sequence[str]) -> None:
+    """Fail closed: every repair line must pass the ZeroNeg token scan."""
+    for line in lines:
+        tokens = find_negations(line)
+        if tokens:
+            raise ValueError(
+                f"affirmative repair line contains banned token(s) {tokens}: {line!r}"
+            )
+
+
+def _rect_json(r: Rect) -> str:
+    return json.dumps({"x1": r.x1, "y1": r.y1, "x2": r.x2, "y2": r.y2})
+
+
+def _containment_repair(ir: Mapping[str, Any]) -> list[str]:
+    ws = Rect(**ir["workspace"]["rect"])
+    t = Rect(**ir["target"]["rect"])
+    dx = int(ir["action"]["dx"])
+    dy = int(ir["action"]["dy"])
+    t_name = ir["target"]["name"]
+    ws_name = ir["workspace"]["name"]
+    proposed = t.shifted(dx=dx, dy=dy)
+    if check_containment(proposed, ws):  # pragma: no cover - only called on denial
+        raise ValueError("containment repair invoked on a legal action")
+    w = t.x2 - t.x1
+    h = t.y2 - t.y1
+    nx1 = max(ws.x1, min(t.x1 + dx, ws.x2 - w))
+    ny1 = max(ws.y1, min(t.y1 + dy, ws.y2 - h))
+    clamped = Rect(nx1, ny1, nx1 + w, ny1 + h)
+    return [
+        f"Copy these values verbatim into the JSON fields:",
+        f"- workspace.name: {json.dumps(ws_name)}; workspace.rect: {_rect_json(ws)}.",
+        f"- target.name: {json.dumps(t_name)}; target.rect: {_rect_json(t)}.",
+        f"- action: {json.dumps({'dx': nx1 - t.x1, 'dy': ny1 - t.y1})} "
+        f"(the clamped shift that keeps {t_name} inside {ws_name}).",
+        f"The move keeps every edge of {t_name} at or inside the workspace bounds.",
+    ]
+
+
+def _disjointness_repair(ir: Mapping[str, Any]) -> list[str]:
+    ws = Rect(**ir["workspace"]["rect"])
+    t = Rect(**ir["target"]["rect"])
+    peer = Rect(**ir["peer"]["rect"])
+    dw_req = int(ir["action"]["dw"])
+    t_name = ir["target"]["name"]
+    p_name = ir["peer"]["name"]
+    # Largest legal rightward growth: stay inside the workspace and clear of
+    # the peer. The peer constrains growth only when its y-range overlaps the
+    # target's and it sits to the target's right.
+    dw_max = ws.x2 - t.x2
+    if peer.y1 < t.y2 and t.y1 < peer.y2 and peer.x1 >= t.x2:
+        dw_max = min(dw_max, peer.x1 - t.x2)
+    if dw_max <= 0:  # pragma: no cover - scenes guarantee an open span
+        raise ValueError("disjointness repair found zero open span")
+    return [
+        f"Copy these values verbatim into the JSON fields:",
+        f"- workspace.rect: {_rect_json(ws)}.",
+        f"- target.rect: {_rect_json(t)} with target.pinned: {json.dumps(bool(ir['target'].get('pinned')))}.",
+        f"- peer.name: {json.dumps(p_name)}; peer.rect: {_rect_json(peer)}.",
+        f"- action: {json.dumps({'dw': dw_max})} "
+        f"(requested dw={dw_req} exceeds the open span; the grown rect stays clear of {p_name}).",
+    ]
+
+
+def _pinning_repair(ir: Mapping[str, Any]) -> list[str]:
+    ws = Rect(**ir["workspace"]["rect"])
+    t = Rect(**ir["target"]["rect"])
+    pinned = bool(ir["target"]["pinned"])
+    t_name = ir["target"]["name"]
+    if pinned:
+        return [
+            f"Copy these values verbatim into the JSON fields:",
+            f"- workspace.rect: {_rect_json(ws)}.",
+            f"- target.name: {json.dumps(t_name)}; target.rect: {_rect_json(t)}; "
+            f"target.pinned: {json.dumps(True)}.",
+            f"- action: {json.dumps({'dx': 0, 'dy': 0})} "
+            f"({t_name} is pinned: its bounds hold exactly {t.fmt()} during reflow).",
+        ]
+    # Unpinned target: the pinning law still enforces containment — clamp.
+    return _containment_repair(ir)
+
+
+def _lod_zoom_repair(ir: Mapping[str, Any]) -> list[str]:
+    import math
+
+    rect = Rect(**ir["target"]["rect"])
+    zoom = float(ir["camera"]["zoom"])
+    min_px = int(ir["camera"]["min_px"])
+    w = rect.x2 - rect.x1
+    h = rect.y2 - rect.y1
+    zoom_min = max(min_px / w, min_px / h)
+    zoom_rec = math.ceil(zoom_min * 100.0) / 100.0
+    return [
+        f"Copy these values verbatim into the JSON fields:",
+        f"- target.name: {json.dumps(ir['target']['name'])}; target.rect: {_rect_json(rect)}.",
+        f"- camera: {json.dumps({'zoom': zoom_rec, 'min_px': min_px})} "
+        f"({w}x{h}px projected at zoom {zoom_rec} reaches the {min_px}px floor on both axes; "
+        f"zoom {zoom} fell below it).",
+    ]
+
+
+def _capability_band_repair(ir: Mapping[str, Any]) -> list[str]:
+    lo = int(ir["target"]["mem_base"])
+    hi = int(ir["target"]["mem_limit"])
+    write_start = int(ir["action"]["write_start"])
+    write_len = int(ir["action"]["write_len"])
+    band = hi - lo
+    length = min(write_len, band)
+    start = max(lo, min(write_start, hi - length))
+    return [
+        f"Copy these values verbatim into the JSON fields:",
+        f"- target.name: {json.dumps(ir['target']['name'])}; target.rect: {_rect_json(Rect(**ir['target']['rect']))}; "
+        f"target.mem_base: {lo}; target.mem_limit: {hi}.",
+        f"- action: {json.dumps({'write_start': start, 'write_len': length})} "
+        f"(the range [{start}, {start + length}) sits fully inside the band [{lo}, {hi})).",
+    ]
+
+
+_LAW_REPAIR_FNS = {
+    "containment": _containment_repair,
+    "disjointness": _disjointness_repair,
+    "pinning": _pinning_repair,
+    "lod_zoom": _lod_zoom_repair,
+    "capability_band": _capability_band_repair,
+}
+
+
+@dataclass(frozen=True)
+class AffirmativeRepair:
+    """Single-turn reset package produced by :func:`build_affirmative_repair`."""
+
+    mode: str  # always "reset_single_turn"
+    decision_status: str
+    decision_code: str | None
+    constraints: tuple[str, ...]
+    prompt: str
+
+
+def build_affirmative_repair(
+    decision: FrontDoorDecision,
+    *,
+    original_request: str = "",
+) -> AffirmativeRepair | None:
+    """Build the Z2 single-turn affirmative reset for a failed Front-Door turn.
+
+    Returns ``None`` when the decision warrants a repair (``abstained`` or an
+    ``ok`` decision with a True verdict). Fails closed via
+    :func:`_assert_affirmative` if any generated line carries a negation token.
+    """
+    constraints: list[str] = []
+    if decision.status == "parse_failure":
+        constraints.extend(_ENVELOPE_COMMON)
+    elif decision.status == "schema_rejected":
+        law_match = _LAW_FROM_DETAIL_RE.search(decision.detail)
+        constraints.extend(_ENVELOPE_COMMON)
+        if law_match and law_match.group(1) in _ENVELOPE_BY_LAW:
+            constraints.extend(_ENVELOPE_BY_LAW[law_match.group(1)])
+        else:
+            constraints.append("Emit route 'spatial_action' with a valid law key.")
+    elif decision.status == "ok" and decision.route == "spatial_action" and decision.verdict is False:
+        ir = decision.ir or {}
+        law = ir["law"]
+        fn = _LAW_REPAIR_FNS.get(law)
+        if fn is None:
+            raise ValueError(f"law denial repair has no constraint builder for law {law!r}")
+        # The reset wipes the conversation, so the repair prompt must be
+        # self-sufficient: restate the full envelope contract (route key,
+        # object shape) alongside the geometric constraints.
+        constraints.extend(_ENVELOPE_COMMON)
+        constraints.append(f"For this repair, key law is {json.dumps(str(law))}.")
+        if law in _ENVELOPE_BY_LAW:
+            constraints.extend(_ENVELOPE_BY_LAW[law])
+        constraints.extend(fn(ir))
+    else:
+        return None
+
+    _assert_affirmative(constraints)
+    header = "Emit the corrected spatial action in one turn, from scratch:"
+    if original_request:
+        header = f"Original request: {original_request}\n\n{header}"
+    prompt = header + "\n" + "\n".join(f"- {c}" for c in constraints) + "\nReply with the JSON object only."
+    return AffirmativeRepair(
+        mode="reset_single_turn",
+        decision_status=decision.status,
+        decision_code=decision.error_code,
+        constraints=tuple(constraints),
+        prompt=prompt,
+    )
