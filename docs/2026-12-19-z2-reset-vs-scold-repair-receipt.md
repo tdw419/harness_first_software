@@ -67,6 +67,14 @@ affirmative by construction.
 
 ## Boundaries
 
+- **Token-bloat gate, measured honestly:** per attempt the reset prompt
+  averages ~1,242 chars (self-sufficiency envelope included) vs ~554 chars for
+  the scold turn — ~2.2x heavier per single attempt. Scold's context grows
+  linearly with accumulated failed attempts (~554 chars each), so the reset
+  arm is cheaper only from the 3rd repeated failed attempt onward. The
+  fix-rate delta (+17.6pp on law denials) is the primary Z2 gate result; the
+  bloat reduction claim from the ladder holds for repeated-attempt loops, not
+  single retries.
 - Single model, single sample per condition (temp 0); no per-condition repeats.
 - n=25 is above the Z-rung n>=20 bar but small per category (17/4/4).
 - Scold texts are fixed negative templates; no tuning was done to strengthen
