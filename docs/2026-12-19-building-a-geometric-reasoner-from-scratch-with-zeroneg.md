@@ -26,11 +26,13 @@ Do not re-litigate closed experiments. Any from-scratch design must respect what
   - Three-field reasoning-first decomposition (`what_was_heard` → `distortion_analysis` → `what_was_meant`) clears **26/26** formal gate in v5 (`../zeroneg/scripts/neglib.py`).
   - **Omission-prohibition hazard (Rung 1b):** Action-prohibitions compile cleanly, while omission-prohibitions (*"Do not include comments"*) invert intent unless explicitly seeded and audited.
   - **Silent GPU CPU-fallback hazard (Rung 2):** `wgpu` silently falls back to `llvmpipe` or switches backends unless backends are explicitly pinned and `DeviceType::Cpu` triggers a hard abort.
+- **Z1 witness gate — CLEARED (commits `0e1033d` + `54df0d1`):** `validate_witness_claim()` rejects `polarity == "affirms"` claims carrying banned negation tokens with `FrontDoorError("schema_rejected", …)` before any Judge call. Receipted: frozen affirmative probe `d30bba86…` (100 pairs, 280,605 bytes, seed 91401), synth-parity `084ef76…`, negation audit **0/200** (both impls), 0 fingerprint overlap with Eval B, coverage 21/18/21/20/20 with **52 flip / 48 hold**, 51 tests passing.
+- **Z2 reset-vs-scold — LANDED, MEASURED (`8df76b2` + `daad283`):** on 25 deterministic injected front-door failures (`qwen2.5-coder:14b`, temp 0, strict recovery = front-door `ok` AND oracle `True` AND givens echo case geometry), **law denials reset 70.6% vs scold 52.9% (+17.6pp, n=17)**; all 3 `lod_zoom` scold failures re-locked the illegal zoom (negative-priming signature), reset failures were schema-shape slips only — reset never emitted an illegal repaired action. Honest boundaries: parse/schema recovery 0% in BOTH arms (14B model ceiling; lever is Ollama `format` JSON-schema decoding), and per-attempt reset prompts are ~2.2x heavier (~1,242 vs ~554 chars) — the scold arm's context only overtakes from the 3rd repeated failed attempt. Receipt: `docs/2026-12-19-z2-reset-vs-scold-repair-receipt.md`.
 
 ### Blueprint (Unreceipted — Must Be Gated by Rungs Below) ⚠
 - Training a from-scratch **Gumbel Box Engine** jointly supervised with ZeroNeg `(said, heard, meant)` triples and `PairRecord/v1` counterfactual pair-flip losses.
 - Training a from-scratch **50M–125M Box-Attention Transformer** on multi-phrasing paired oracle corpora.
-- End-to-end A/B measurement of `affirmative_canonical` prompts, emission-span-only masking, and reset-vs-scold repair on the Separation Loop.
+- End-to-end A/B measurement of `affirmative_canonical` prompts and emission-span-only masking on the Separation Loop (reset-vs-scold repair moved to Receipted ✓ above).
 
 ---
 
@@ -79,6 +81,7 @@ Several current templates in `src/harness_first/pipeline/spatial_oracle.py` embe
 - Leave the intermediate `CHECK` scratchpad completely unconstrained; apply decoding constraints **only on the emission span**, matched to the actual runtime capability:
   - **Ollama (`/api/generate`, `/api/chat`):** Ollama does **not** expose `logit_bias` (`../zeroneg/README.md`). Constrain emissions via Ollama's structured **`format` JSON schema** (for Front Door IR) or **GBNF grammar** where supported.
   - **`llama.cpp` (`llama-cli` / `llama-server`) / XGrammar / llguidance:** Use span-scoped **GBNF/CFG grammars** (constraining only the final `True | False | ABSTAIN` line or JSON block) and token-level **`--logit-bias`** strictly on the `what_was_meant` emission span in ZeroNeg compiler mode.
+- **GBNF float-bounds gotcha (measured class):** GBNF grammars do **not** enforce numeric range semantics (`min <= max`, `zoom > 0`, `mem_base < mem_limit`, finite values) — a grammar can force well-*formed* JSON whose numbers are still law-illegal. Keep ALL numeric bounds in deterministic `FrontDoorRouter` validation downstream of the grammar; never try to encode float inequalities in the grammar itself. (Corollary of Z2: the 14B front door needs the `format` schema for *shape* and the router for *legality* — neither alone suffices.)
 
 ### 3.6 Scene-Level Round-Trip Anti-Inversion Guard (Rung 1b)
 Any ZeroNeg directive compilation upstream of spatial extraction must be validated at the **instantiated scene level** (not by passing raw directive dicts to `evaluate_scenario`, which expects a validated tile scene with bounds/pins):
@@ -379,13 +382,20 @@ def audit_zeroneg_box_triple(
 
 | Rung | Scope | Concrete Artifact / Experiment | Falsifiable Exit Gate |
 |---|---|---|---|
-| **Z1** *(now)* | Witness gate + `affirmative_canonical` | Wire `enforce_affirmative_witness_claim()` into `front_door.py`; add `affirmative_canonical` derived strictly from law text (train-side family + new byte-frozen held-out synth probe) | Pure-stdlib unit tests pass; `has_negation(prompt) == False` across all 5 laws; zero touch on frozen Eval B |
-| **Z2** | Reset-vs-Scold repair in Front Door | Injected `spatial_oracle` violations (`n ≥ 20`): single-turn affirmative reset vs. multi-turn reprimand | Measured fix-rate delta and token-bloat reduction |
+| **Z1** *(RECEIPTED ✓ — `0e1033d`, `54df0d1`)* | Witness gate + `affirmative_canonical` | Wire `enforce_affirmative_witness_claim()` into `front_door.py`; add `affirmative_canonical` derived strictly from law text (train-side family + new byte-frozen held-out synth probe) | **CLEARED:** pure-stdlib unit tests pass (51); `has_negation(prompt) == False` audited 0/200 across all 5 laws; zero fingerprint overlap with frozen Eval B; 52 flip / 48 hold |
+| **Z2** *(RECEIPTED ✓ — `8df76b2`, `daad283`)* | Reset-vs-Scold repair in Front Door | Injected `spatial_oracle` violations (`n ≥ 20`): single-turn affirmative reset vs. multi-turn reprimand | **MEASURED:** law-denial fix rate reset **70.6%** vs scold **52.9%** (+17.6pp, n=17, temp 0). Token-bloat gate resolved honestly: NOT a single-attempt reduction (reset ~2.2x heavier; scold overtakes from the 3rd repeated failed attempt) — see receipt doc |
 | **Z3** | GPU `DeviceType::Cpu` abort guard | Pin explicit Vulkan backend + abort on `DeviceType::Cpu` in the `box_query.wgsl` host runner (per ZeroNeg Rung 2 receipt) | Forced `llvmpipe` exits non-zero; hardware Vulkan passes 710/710 parity |
 | **Z4** | Compiler Front-End A/B + Scene Round-Trip | 50-item negated + omission-prohibition spatial memo slice: raw vs. ZeroNeg `compile()` → 14B Front Door → v0, gated by `verify_compiler_roundtrip()` | 0 scene-level Rung 1b inversions; strict accuracy ≥ baseline |
 | **Z5** *(gated on Vector→Box adapter)* | Path A: Vector→Box Adapter + Gumbel Box + ZeroNeg | Build Vector→Box adapter first, then train `GumbelBoxReasoner` on taxonomy + `../zeroneg/data/train.jsonl` (511 language triples) + paired flips; mint calibration receipt for `min_contain`/`max_overlap`; export Hilbert atlas | Held-out ≥ 85% taxonomy/antonym; calibrated `said ∩ heard` separation; 100% WGSL parity |
 | **Z6** | Path B: From-Scratch Box-Attention Core (50M–85M) | Train from random init on Oracle #1 + #2 + #3 with multi-phrasing + Phase 1–3 objective | Clears **≥ 90%** on held-out Grammar-Shift OOD + **≥ 95%** in-dist |
 | **Z7** | Path C: Hybrid End-to-End Mount | Connect trained Box Core + Front Door + `wm.glyph` safety laws on live tile corpus | Matches or beats 99.3% Eval B v2 at lower latency; all receipts hash-pinned |
+
+### 5.1 Adjacent Architecture Takeaways (adjudicated 2026-12-19 from research-doc relay)
+
+- **Content-addressed Merkle sub-trees for `MountedTileRegistry`** *(roadmap evolution, actionable as tiles scale 8 → 100+):* evolve the current whole-scene `scene_fingerprint` into incremental per-tile hashes so the Front Door ingests only changed regions. Reference point: a 1M-node scene graph at ~61–122 MiB host-side vs. the same state serialized into a 30B-class KV cache at 1M tokens ≈ 244–274 GiB VRAM (dense 32B, FP16; q4_0 KV-only is 72 GiB) — viewport-scoped subgraph queries, never full-scene context.
+- **MTSDF font atlas** *(parked — future pixel_page v1+ / LOD Zoom Law 4):* a single offline `msdf-atlas-gen` atlas would replace fixed font5x7 with resolution-independent text across zoom factors. No current rung needs it; do not schedule ahead of the Z-ladder.
+- **Decoupled Transform + OBB narrow-phase** *(parked — only if rotated tiles are ever added):* the axis-aligned `Rect` in `spatial_oracle.py` is exact today; naive AABB recomputation under rotation inflates area up to **3.60× at 45°** (200×40 → 169.71² = 28,800 vs 8,000, verified). If rotation ever enters the tile model, add the two-phase broad/narrow pipeline rather than widening the oracle's `Rect` law.
+- **Embedding-space safety fragility (context for the placement law):** peer-reviewed embedding-space attacks reach **100% C-ASR** on open-source models by shifting harmful activations across refusal boundaries — reinforcing that geometric/OS capabilities (`spatial_oracle`, `wm.glyph`, closed schemas, Landlock/seccomp, `tick.lock`) own execution safety, never embedding distance or LLM alignment alone.
 
 ---
 
