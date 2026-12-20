@@ -5,7 +5,7 @@ Zero third-party dependencies. Runs strictly against the live Separation Loop
 + optional local Ollama 14B Front Door & advisory geos-reasoner-v0 Judge).
 
 Run:
-    .venv/bin/python -m harness_first.pipeline.comic_strip_server --port 8787
+    .venv/bin/python -m harness_first.pipeline.comic_strip_server --port 8790
 """
 from __future__ import annotations
 
@@ -518,7 +518,7 @@ def make_handler(
 def start_server(
     *,
     host: str = "127.0.0.1",
-    port: int = 8787,
+    port: int = 8790,
     store_path: Path = DEFAULT_STORE_PATH,
     front_door_model: str = DEFAULT_FRONT_DOOR_MODEL,
     judge_model: str = DEFAULT_JUDGE_MODEL,
@@ -537,7 +537,7 @@ def start_server(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Geometry OS 4-Panel Comic-Strip Reasoner Server")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8787)
+    ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--store", type=Path, default=DEFAULT_STORE_PATH)
     ap.add_argument("--front-door-model", default=DEFAULT_FRONT_DOOR_MODEL)
     ap.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL)
