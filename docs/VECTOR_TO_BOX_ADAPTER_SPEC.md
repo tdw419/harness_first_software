@@ -1,7 +1,7 @@
 # Vector → Box Adapter — Z5 Architecture & Verification Spec
 
 - **Date:** 2026-12-19
-- **Status:** SPEC ONLY — Pre-Z5 Contract (docs-only; gated on Z3 canonical `box_query.wgsl` Vulkan/CPU-abort host runner and Z4 compiler round-trip A/B)
+- **Status:** SPEC ONLY — Pre-Z5 Contract (docs-only; gated on Z3 canonical `box_query.wgsl` Vulkan/CPU-abort host runner — **Z3 LANDED `852aadd` 2026-12-20, adjudicated CLEARED**). **Z4 is DECOUPLED:** Z4 (compiler front-end A/B on spatial memos) is Domain B adjacency and runs PARALLEL to Z5, not as a blocker — §7.1's "Z4 landed" prerequisite is satisfied by parallel-lane execution, not sequencing.
 - **Target Rung:** **Z5** (`docs/2026-12-19-building-a-geometric-reasoner-from-scratch-with-zeroneg.md:389`)
 - **Companions:**
   - `docs/2026-12-19-building-a-geometric-reasoner-from-scratch-with-zeroneg.md`

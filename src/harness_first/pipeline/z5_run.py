@@ -1,0 +1,487 @@
+"""z5_run.py — Z5 orchestrator: train -> ablate -> calibrate -> blind -> export -> GPU gate.
+
+Run: PYTHONPATH=src .venv-train/bin/python -m harness_first.pipeline.z5_run
+Artifacts (data/z5_adapter/ unless noted):
+  adapter_full_polar.pt / adapter_bare_raw.pt / adapter_flag_only.pt
+  calibration_receipt.json            (frozen BEFORE the blind eval runs)
+  blind_eval.json                     (written once, after the receipt is frozen)
+  geos_boxes_v2.rts.png               (Mode B export, side 512)
+  z5_gpu_gate_input.json / z5_gpu_gate_output.json
+  z5_receipt.json                     (every exit-gate item from spec §7)
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from harness_first.pipeline import box_substrate as bs
+from harness_first.pipeline import z5_adapter as z5a
+from harness_first.pipeline import z5_data
+from harness_first.pipeline.z5_embed import Z5_DATA_DIR
+
+ART = Z5_DATA_DIR
+DOCS = z5a.REPO_ROOT / "docs"
+V1_HANDOFF = DOCS / "box_substrate_handoff.json"
+V2_HANDOFF = DOCS / "box_substrate_v2_handoff.json"
+ATLAS_SIDE = 512
+EXPORT_SCOPE = "taxonomy + zeroneg (pair-pool scene boxes are training-only, not exported)"
+
+
+def sha_file(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def png_from_rgba(rgba: bytes, side: int) -> bytes:
+    """Deterministic minimal PNG (RGBA8, no filtering, zlib level 9)."""
+    raw = b"".join(b"\x00" + rgba[y * side * 4:(y + 1) * side * 4] for y in range(side))
+
+    def chunk(tag, data):
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    ihdr = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def model_boxes(arm, model, emb, flag=0.0):
+    """Affirmative-box forward for any arm (torch no-grad) -> numpy (lo, hi)."""
+    with torch.no_grad():
+        if arm == "full_polar":
+            x = emb
+            l, h, _ = model(x, x, torch.full((emb.shape[0], 1), flag, device=emb.device))
+        elif arm == "flag_only":
+            l, h = model(emb, flag)
+        else:
+            l, h = model(emb)
+    return l.cpu().numpy(), h.cpu().numpy()
+
+
+def main():
+    device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
+    print(f"device: {device} ({torch.cuda.get_device_name(0) if device.type=='cuda' else 'cpu'})", flush=True)
+    t0 = time.time()
+    T = z5a.Z5Tensors(device)
+    print(f"tensors ready ({time.time()-t0:.0f}s); zn_train={len(T.zn_train)} "
+          f"tax_train={len(T.splits['train'])} pairs={len(T.pairs_pool)}", flush=True)
+
+    receipt = {"seed": z5a.TRAIN_SEED, "epochs": z5a.EPOCHS, "zn_weight": z5a.ZN_W,
+               "psi_shift_cap": z5a.PSI_SHIFT_CAP,
+               "embedding_cache_sha256": sha_file(ART / "embeddings_cache.npz"),
+               "taxonomy_manifest": json.loads((ART / "taxonomy_manifest.json").read_text()),
+               "device": torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu"}
+
+    # ---------------- train three arms ----------------
+    models = {}
+    for arm in ("full_polar", "bare_raw", "flag_only"):
+        t = time.time()
+        models[arm], tr = z5a.train_arm(arm, T, device)
+        torch.save(models[arm].state_dict(), ART / f"adapter_{arm}.pt")
+        receipt[f"train_{arm}"] = {**tr, "seconds": round(time.time() - t, 1)}
+        print(f"[{arm}] trained in {time.time()-t:.0f}s", flush=True)
+
+    # ---------------- gate 3: 3-arm ablation on CAL rows (never trained) ----------------
+    def zn_eval(arm):
+        m = models[arm]
+        rows = T.zn["cal"]["rows"]
+        emb = T.zn["cal"]["emb"]
+        s_i = [T.zn["cal"]["umap"][r["input"]] for r in rows]
+        h_i = [T.zn["cal"]["umap"][r["heard"]] for r in rows]
+        m_i = [T.zn["cal"]["umap"][r["meant"]] for r in rows]
+
+        def boxes_at(idxs, flag, pos_idxs=None):
+            x = emb[idxs]
+            with torch.no_grad():
+                if arm == "full_polar":
+                    # said rows -> raw_polar with e_pos = heard sibling; affirmative -> meant_only
+                    p = emb[pos_idxs] if pos_idxs is not None else x
+                    l, h, _ = m(x, p, flag)
+                elif arm == "flag_only":
+                    l, h = m(x, flag)
+                else:
+                    l, h = m(x)
+            return l.cpu().numpy(), h.cpu().numpy()
+
+        one = torch.ones(len(s_i), 1, device=emb.device)
+        zer = torch.zeros(len(h_i), 1, device=emb.device)
+        lo_s, hi_s = boxes_at(s_i, one, pos_idxs=h_i)
+        lo_h, hi_h = boxes_at(h_i, zer)
+        lo_m, hi_m = boxes_at(m_i, zer)
+        pc, ov_sh, ov_mh = [], [], []
+        n_abstain = 0
+        for k in range(len(rows)):
+            if z5a.box_abstains(lo_s[k], hi_s[k]) or z5a.box_abstains(lo_m[k], hi_m[k]) \
+               or z5a.box_abstains(lo_h[k], hi_h[k]):
+                n_abstain += 1
+                continue
+            c, _ = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_m[k], hi_m[k])
+            _, o1 = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_h[k], hi_h[k])
+            _, o2 = z5a.hard_pair_stats(lo_m[k], hi_m[k], lo_h[k], hi_h[k])
+            pc.append(c); ov_sh.append(o1); ov_mh.append(o2)
+        return {"mean_P_meant_given_said": float(np.mean(pc)),
+                "mean_overlap_said_heard": float(np.mean(ov_sh)),
+                "mean_overlap_meant_heard": float(np.mean(ov_mh)),
+                "n_abstain": n_abstain, "n_rows": len(rows)}
+
+    ablation = {arm: zn_eval(arm) for arm in ("full_polar", "bare_raw", "flag_only")}
+    # Promotion law (measured, spec §2.3): promoted arm = argmax mean_P among
+    # non-collapsed arms. If Arm C (full_polar) does not win, its loss is recorded
+    # verbatim as a negative result in the receipt — never silently skipped.
+    viable = {a: s for a, s in ablation.items()
+              if s["n_abstain"] == 0 and s["mean_P_meant_given_said"] > 0.05}
+    promoted = max(viable, key=lambda a: viable[a]["mean_P_meant_given_said"])
+    receipt["gate_ablation"] = {
+        "per_arm": ablation,
+        "promoted_arm": promoted,
+        "viable_arms": sorted(viable.keys()),
+        "c_beats_both_baselines": promoted == "full_polar",
+        "negative_result_noted": {a: ablation[a] for a in ablation if a != promoted},
+    }
+    print("ablation:", json.dumps(ablation, indent=1), flush=True)
+    print(f"PROMOTED ARM: {promoted}", flush=True)
+    fp = models[promoted]
+    receipt["promoted_arm"] = promoted
+    receipt["adapter_weights_sha256"] = sha_file(ART / f"adapter_{promoted}.pt")
+
+    # ---------------- gate 3b: meant_only == raw_polar(neg_flag=0) bit-identical ----------------
+    if promoted == "full_polar":
+        tax = T.tax_emb["train"]
+        with torch.no_grad():
+            lo_m, hi_m, _ = fp(tax["emb"])                                    # meant_only
+            zero_flag = torch.zeros(tax["emb"].shape[0], 1, device=device)
+            lo_r, hi_r, _ = fp(tax["emb"], tax["emb"], zero_flag)             # raw_polar, flag=0
+        max_delta = float(max((lo_m - lo_r).abs().max(), (hi_m - hi_r).abs().max()))
+        receipt["gate_mode_equivalence"] = {"max_abs_delta": max_delta, "pass": max_delta == 0.0}
+        assert max_delta == 0.0, f"mode equivalence FAILED: {max_delta}"
+    else:
+        receipt["gate_mode_equivalence"] = {
+            "skipped": True,
+            "reason": "promoted arm is flag_only (single BaseMLP path; mode separation is "
+                      "inherent — neg_flag enters the MLP directly, flag=0 path is the affirmative path)"}
+
+    # ---------------- hard boxes for cal taxonomy + calibration ----------------
+    cal_boxes = {}
+    for split in ("cal", "blind", "train"):
+        lo_np, hi_np = model_boxes(promoted, fp, T.tax_emb[split]["emb"])
+        cal_boxes[split] = {t: (lo_np[i].tolist(), hi_np[i].tolist()) for i, t in enumerate(T.tax_emb[split]["uniq"])}
+
+    def tax_stats(split):
+        out = {"inc": [], "ant": []}
+        n_abstain = 0
+        for r in T.splits[split]:
+            if r["kind"] == "inclusion":
+                a, b = cal_boxes[split][r["child_text"]], cal_boxes[split][r["parent_text"]]
+                key = "inc"
+            else:
+                a, b = cal_boxes[split][r["a_text"]], cal_boxes[split][r["b_text"]]
+                key = "ant"
+            if z5a.box_abstains(a[0], a[1]) or z5a.box_abstains(b[0], b[1]):
+                n_abstain += 1
+                continue
+            c, o = z5a.hard_pair_stats(a[0], a[1], b[0], b[1])
+            out[key].append((c, o, r))
+        return out, n_abstain
+
+    cal_stats, cal_abstain = tax_stats("cal")
+    blind_stats, blind_abstain = tax_stats("blind")
+    receipt["abstain_counts"] = {"cal": cal_abstain, "blind": blind_abstain}
+
+    # ---------------- gate 5: calibration (CAL ONLY; frozen before blind) ----------------
+    def f1_at(tau_c, stats):
+        inc = stats["inc"]
+        tp = sum(1 for c, o, _ in inc if c >= tau_c)
+        fn = len(inc) - tp
+        fpr = (sum(1 for c, o, _ in stats["ant"] if c >= tau_c) / len(stats["ant"])) if stats["ant"] else 0.0
+        prec = tp / (tp + fpr * len(stats["ant"])) if (tp + fpr * len(stats["ant"])) else 0.0
+        rec = tp / len(inc) if inc else 0.0
+        f1 = 2 * prec * rec / (prec + rec) if (prec + rec) else 0.0
+        return f1, fpr, rec
+
+    best = None
+    tau_c_grid = [round(0.02 + 0.01 * i, 2) for i in range(94)]  # floor 0.02 (v1 cal hit the 0.10 floor)
+    for tau_c in tau_c_grid:
+        f1, fpr, rec = f1_at(tau_c, cal_stats)
+        if fpr <= 0.05 and (best is None or f1 > best[1]):
+            best = (tau_c, f1, fpr, rec)
+    assert best, "no tau_contain satisfies FPR<=0.05"
+    tau_contain, inc_f1, inc_fpr, inc_rec = best
+
+    # ZeroNeg cal rows hard stats (said evaluated in raw_polar mode — the negation shift)
+    def zn_hard(split):
+        rows = T.zn[split]["rows"]
+        emb = T.zn[split]["emb"]
+        umap = T.zn[split]["umap"]
+        s_i = [umap[r["input"]] for r in rows]
+        h_i = [umap[r["heard"]] for r in rows]
+        m_i = [umap[r["meant"]] for r in rows]
+        one = torch.ones(len(s_i), 1, device=emb.device)
+        zer = torch.zeros(len(h_i), 1, device=emb.device)
+        with torch.no_grad():
+            if promoted == "full_polar":
+                lo_s, hi_s, _ = fp(emb[s_i], emb[h_i], one)
+                lo_h, hi_h, _ = fp(emb[h_i])
+                lo_m, hi_m, _ = fp(emb[m_i])
+            elif promoted == "flag_only":
+                lo_s, hi_s = fp(emb[s_i], one)
+                lo_h, hi_h = fp(emb[h_i], zer)
+                lo_m, hi_m = fp(emb[m_i], zer)
+            else:
+                lo_s, hi_s = fp(emb[s_i])
+                lo_h, hi_h = fp(emb[h_i])
+                lo_m, hi_m = fp(emb[m_i])
+        lo_s, hi_s = lo_s.cpu().numpy(), hi_s.cpu().numpy()
+        lo_h, hi_h = lo_h.cpu().numpy(), hi_h.cpu().numpy()
+        lo_m, hi_m = lo_m.cpu().numpy(), hi_m.cpu().numpy()
+        rows_out = []
+        for k, r in enumerate(rows):
+            c, _ = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_m[k], hi_m[k])
+            _, o_sh = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_h[k], hi_h[k])
+            _, o_mh = z5a.hard_pair_stats(lo_m[k], hi_m[k], lo_h[k], hi_h[k])
+            rows_out.append({"c_sm": c, "o_sh": o_sh, "o_mh": o_mh, "sha": r["sha"]})
+        return rows_out
+
+    zn_cal = zn_hard("cal")
+    tpr_at = lambda tau_c: sum(1 for r in zn_cal if r["c_sm"] >= tau_c) / len(zn_cal)
+    assert tpr_at(tau_contain) >= 0.85, f"TPR(said<meant)={tpr_at(tau_contain)} < 0.85 at tau_c={tau_contain}"
+    best_o = None
+    tau_o_grid = [round(0.01 + 0.01 * i, 2) for i in range(50)]
+    for tau_o in tau_o_grid:
+        sep = (sum(1 for r in zn_cal if r["o_sh"] <= tau_o) + sum(1 for r in zn_cal if r["o_mh"] <= tau_o)) / (2 * len(zn_cal))
+        if tpr_at(tau_contain) >= 0.85 and (best_o is None or sep > best_o[1]):
+            best_o = (tau_o, sep)
+    tau_overlap, zn_sep = best_o
+
+    cal_receipt = {
+        "calibrated": True,
+        "tau_contain": tau_contain,
+        "tau_overlap": tau_overlap,
+        "containment_axis": {"f1": round(inc_f1, 4), "recall_tpr": round(inc_rec, 4),
+                             "fpr_antonym": round(inc_fpr, 4), "n_inclusion": len(cal_stats["inc"]),
+                             "n_antonym": len(cal_stats["ant"])},
+        "disjointness_axis": {"separation_at_tau": round(zn_sep, 4),
+                              "tpr_said_in_meant": round(tpr_at(tau_contain), 4),
+                              "n_rows": len(zn_cal)},
+        "calibration_split_sha256": sha_file(ART / "taxonomy_cal.jsonl"),
+        "zeroneg_cal_shas": sorted(r["sha"] for r in T.zn["cal"]["rows"]),
+        "adapter_weights_sha256": receipt["adapter_weights_sha256"],
+        "embedding_cache_sha256": receipt["embedding_cache_sha256"],
+        "frozen_before_blind_eval": True,
+        "frozen_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    (ART / "calibration_receipt.json").write_text(json.dumps(cal_receipt, indent=2) + "\n")
+    receipt["calibration_receipt"] = cal_receipt
+    print(f"calibrated: tau_contain={tau_contain} (f1={inc_f1:.3f}, fpr={inc_fpr:.3f}) "
+          f"tau_overlap={tau_overlap} (sep={zn_sep:.3f})", flush=True)
+
+    # One-shot blind law: the blind split is touched ONLY when Z5_CONSUME_BLIND=1 is
+    # explicitly set (landing runs). Dev runs report cal misses and stop, preserving
+    # the blind for a single future consumption.
+    import os
+    consume_blind = os.environ.get("Z5_CONSUME_BLIND", "0") == "1"
+    if not consume_blind:
+        def cal_misses():
+            out = []
+            for c, o, r in cal_stats["inc"]:
+                if c < tau_contain:
+                    out.append({"kind": "inc", "c": round(c, 3), "o": round(o, 3),
+                                "pair": f"{r['child_text']} < {r['parent_text']}"})
+            for c, o, r in cal_stats["ant"]:
+                if o > tau_overlap or c >= tau_contain:
+                    out.append({"kind": "ant", "c": round(c, 3), "o": round(o, 3),
+                                "pair": f"{r['a_text']} vs {r['b_text']}"})
+            return out
+        misses = cal_misses()
+        dev = {"dev_run": True, "blind_preserved": True, "promoted_arm": promoted,
+               "tau_contain": tau_contain, "tau_overlap": tau_overlap,
+               "cal_miss_count": len(misses), "cal_misses": misses,
+               "zn_cal": {"tpr": round(tpr_at(tau_contain), 4), "sep": round(zn_sep, 4)}}
+        (ART / "z5_receipt_dev.json").write_text(json.dumps(dev, indent=2) + "\n")
+        print(json.dumps(dev, indent=1), flush=True)
+        print("DEV RUN COMPLETE — blind preserved (set Z5_CONSUME_BLIND=1 to consume once)", flush=True)
+        return
+
+    # ---------------- gate 2: blind taxonomy (evaluated ONCE) ----------------
+    inc_correct = sum(1 for c, o, r in blind_stats["inc"] if c >= tau_contain)
+    ant_correct = sum(1 for c, o, r in blind_stats["ant"] if o <= tau_overlap and c < tau_contain)
+    blind_total = len(blind_stats["inc"]) + len(blind_stats["ant"])
+    blind_acc = (inc_correct + ant_correct) / blind_total
+    # ZeroNeg blind slice
+    zn_blind = zn_hard("blind")
+    zn_blind_sep = (sum(1 for r in zn_blind if r["o_sh"] <= tau_overlap)
+                    + sum(1 for r in zn_blind if r["o_mh"] <= tau_overlap)) / (2 * len(zn_blind))
+    zn_blind_tpr = sum(1 for r in zn_blind if r["c_sm"] >= tau_contain) / len(zn_blind)
+    blind_eval = {
+        "taxonomy_blind": {"accuracy": round(blind_acc, 4), "n_inclusion": len(blind_stats["inc"]),
+                           "n_antonym": len(blind_stats["ant"]), "inclusion_correct": inc_correct,
+                           "antonym_correct": ant_correct, "threshold": ">= 0.85",
+                           "pass": blind_acc >= 0.85},
+        "zeroneg_blind": {"separation_at_tau_overlap": round(zn_blind_sep, 4),
+                          "tpr_said_in_meant": round(zn_blind_tpr, 4), "n_rows": len(zn_blind)},
+        "evaluated_once_after_freeze": True,
+    }
+    (ART / "blind_eval.json").write_text(json.dumps(blind_eval, indent=2) + "\n")
+    receipt["gate_blind"] = blind_eval
+    assert blind_acc >= 0.85, f"blind taxonomy accuracy {blind_acc:.3f} < 0.85"
+    print(f"BLIND taxonomy accuracy: {blind_acc:.3f} ({inc_correct}+{ant_correct}/{blind_total})", flush=True)
+
+    # ---------------- gate 4: hard-vs-soft agreement (>=99%) on cal+blind ----------------
+    beta_end = tau_end = z5a.BETA_END
+    agree = total = 0
+    worst = {"nans": 0, "abstains": cal_abstain + blind_abstain}
+    with torch.no_grad():
+        for split in ("cal", "blind"):
+            emb = T.tax_emb[split]["emb"]
+            if promoted == "full_polar":
+                lo_s, hi_s, _ = fp(emb)
+            else:
+                lo_s, hi_s = fp(emb)
+            soft_map = {t: (lo_s[i].cpu().numpy(), hi_s[i].cpu().numpy())
+                        for i, t in enumerate(T.tax_emb[split]["uniq"])}
+            for r in T.splits[split]:
+                if r["kind"] == "inclusion":
+                    a, b = soft_map[r["child_text"]], soft_map[r["parent_text"]]
+                else:
+                    a, b = soft_map[r["a_text"]], soft_map[r["b_text"]]
+                lp, lov = z5a.soft_pair_stats(torch.tensor(a[0]), torch.tensor(a[1]),
+                                              torch.tensor(b[0]), torch.tensor(b[1]), beta_end, tau_end)
+                soft_inc = float(torch.exp(lp)) >= tau_contain
+                soft_disj = float(torch.exp(lov)) <= tau_overlap
+                if r["kind"] == "inclusion":
+                    ha, hb = cal_boxes[split][r["child_text"]], cal_boxes[split][r["parent_text"]]
+                    c, o = z5a.hard_pair_stats(ha[0], ha[1], hb[0], hb[1])
+                    hard_inc = c >= tau_contain
+                    agree += int(soft_inc == hard_inc); total += 1
+                else:
+                    ha, hb = cal_boxes[split][r["a_text"]], cal_boxes[split][r["b_text"]]
+                    c, o = z5a.hard_pair_stats(ha[0], ha[1], hb[0], hb[1])
+                    hard_disj = (o <= tau_overlap)
+                    agree += int(soft_disj == hard_disj); total += 1
+    soft_hard_pct = agree / total
+    receipt["gate_soft_hard"] = {"agreement": round(soft_hard_pct, 4), "n_pairs": total,
+                                 "nan_count": worst["nans"], "abstain_count": worst["abstains"],
+                                 "pass": soft_hard_pct >= 0.99 and worst["nans"] == 0
+                                 and worst["abstains"] == 0}
+    assert soft_hard_pct >= 0.99 and worst["abstains"] == 0, f"soft/hard gate failed: {agree}/{total}"
+
+    # ---------------- gate 6: Mode B export ----------------
+    export_texts = sorted({t for split in ("train", "cal", "blind") for t in T.tax_emb[split]["uniq"]}
+                          | {t for name in ("train", "cal", "blind")
+                             for t in T.zn[name]["umap"].keys()})
+    n_boxes = len(export_texts)
+    assert n_boxes <= (ATLAS_SIDE * ATLAS_SIDE) // 64, f"{n_boxes} boxes exceed side {ATLAS_SIDE}"
+    # said-texts export their production raw_polar box (negation shift with
+    # e_pos = heard sibling); affirmative texts export their meant_only box.
+    said2heard = {r["input"]: r["heard"] for name in ("train", "cal", "blind")
+                  for r in T.zn[name]["rows"]}
+    said_texts = set(said2heard.keys())
+    flags = torch.tensor([[1.0 if t in said_texts else 0.0] for t in export_texts],
+                         device=device, dtype=torch.float32)
+    emb_all = torch.tensor(np.stack([T.lookup.lookup(t) for t in export_texts]),
+                           device=device, dtype=torch.float32)
+    pos_all = torch.tensor(np.stack([T.lookup.lookup(said2heard.get(t, t)) for t in export_texts]),
+                           device=device, dtype=torch.float32)
+    with torch.no_grad():
+        if promoted == "full_polar":
+            lo_t, hi_t, _ = fp(emb_all, pos_all, flags)
+        else:
+            lo_t, hi_t = fp(emb_all, flags)
+    lo_np, hi_np = lo_t.cpu().numpy(), hi_t.cpu().numpy()
+    boxes = [(lo_np[i].tolist(), hi_np[i].tolist()) for i in range(n_boxes)]
+    for lo, hi in boxes:
+        assert not z5a.box_abstains(lo, hi), "degenerate box in export set"
+
+    rgba, side = bs.pack_atlas([bs.Box(lo, hi) for lo, hi in boxes], side=ATLAS_SIDE)
+    png = png_from_rgba(rgba, side)
+    atlas_path = ART / "geos_boxes_v2.rts.png"
+    atlas_path.write_bytes(png)
+    atlas_sha = sha_file(atlas_path)
+
+    v1_before = sha_file(V1_HANDOFF)
+    handoff = {
+        "artifact": "geos_boxes_v2.rts.png",
+        "mode": "B (versioned inductive atlas — fresh nomic-embed-text -> R^32 frame)",
+        "promoted_arm": promoted,
+        "side": ATLAS_SIDE,
+        "capacity_boxes": ATLAS_SIDE * ATLAS_SIDE // 64,
+        "n_boxes": n_boxes,
+        "export_scope": EXPORT_SCOPE,
+        "atlas_sha256": atlas_sha,
+        "adapter_weights_sha256": receipt["adapter_weights_sha256"],
+        "embedding_cache_sha256": receipt["embedding_cache_sha256"],
+        "calibration": {"tau_contain": tau_contain, "tau_overlap": tau_overlap,
+                        "receipt": "data/z5_adapter/calibration_receipt.json"},
+        "box_layout": "box_i occupies 64 floats = 64 RGBA pixels along Hilbert d2xy (box_substrate.pack_atlas)",
+        "threshold_application": "callers apply (tau_contain, tau_overlap) over raw [contain, overlap] floats — "
+                                 "box_substrate.py and box_query.wgsl remain SHA-pinned and unmutated",
+        "v1_handoff_untouched": True,
+        "v1_handoff_sha256_before": v1_before,
+        "minted_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    V2_HANDOFF.write_text(json.dumps(handoff, indent=2) + "\n")
+    assert sha_file(V1_HANDOFF) == v1_before, "v1 handoff mutated — Mode B violation"
+    receipt["gate_export"] = {"atlas_sha256": atlas_sha, "n_boxes": n_boxes, "side": ATLAS_SIDE,
+                              "v1_handoff_sha_unchanged": True, "handoff": "docs/box_substrate_v2_handoff.json"}
+
+    # ---------------- gate 5b: GPU substrate parity through exported atlas ----------------
+    gate_pairs = []
+    gate_boxes = []
+    bmap = {t: i for i, t in enumerate(export_texts)}
+    for r in T.splits["cal"] + T.splits["blind"]:
+        if r["kind"] == "inclusion":
+            gate_pairs.append((bmap[r["child_text"]], bmap[r["parent_text"]]))
+        else:
+            gate_pairs.append((bmap[r["a_text"]], bmap[r["b_text"]]))
+    gate_pairs += [(bmap[t], bmap[t]) for t in export_texts[:16]]  # identity sanity pairs
+    gate_input = {"side": side, "atlas_rgba_b64": base64.b64encode(rgba).decode(),
+                  "boxes": boxes, "pairs": gate_pairs}
+    gate_in_path = ART / "z5_gpu_gate_input.json"
+    gate_in_path.write_text(json.dumps(gate_input))
+    r = subprocess.run(["/usr/bin/python3", "-m", "harness_first.pipeline.z5_gpu_gate", str(gate_in_path)],
+                       capture_output=True, text=True, timeout=600,
+                       cwd=str(z5a.REPO_ROOT), env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()),
+                                                    "PYTHONPATH": str(z5a.SRC_DIR), "XDG_RUNTIME_DIR": "/tmp"})
+    assert r.returncode == 0, f"GPU gate failed rc={r.returncode}: {r.stderr[-600:]}"
+    assert r.stdout and "{" in r.stdout, f"GPU gate produced no JSON stdout: {r.stderr[-600:]}"
+    gate_out = json.loads(r.stdout[r.stdout.index("{"):])
+    assert isinstance(gate_out, dict) and "stats" in gate_out, "GPU gate JSON missing stats"
+    (ART / "z5_gpu_gate_output.json").write_text(json.dumps(gate_out, indent=2) + "\n")
+
+    agree_gpu = 0
+    for k, pr in enumerate(gate_pairs):
+        a, b = boxes[pr[0]], boxes[pr[1]]
+        c, o = z5a.hard_pair_stats(a[0], a[1], b[0], b[1])
+        gc, go = gate_out["stats"][k]
+        hard_inc = c >= tau_contain
+        gpu_inc = gc >= tau_contain
+        hard_dis = o <= tau_overlap
+        gpu_dis = go <= tau_overlap
+        agree_gpu += int(hard_inc == gpu_inc and hard_dis == gpu_dis)
+    gpu_agree_pct = agree_gpu / len(gate_pairs)
+    receipt["gate_gpu_parity"] = {"adapter": f"{gate_out['adapter_vendor']} {gate_out['adapter_device']}",
+                                  "backend": gate_out["backend"], "adapter_type": gate_out["adapter_type"],
+                                  "n_pairs": len(gate_pairs), "verdict_agreement": round(gpu_agree_pct, 4),
+                                  "atlas_sha256": gate_out["atlas_sha256"],
+                                  "pass": gpu_agree_pct == len(gate_pairs) and gate_out["adapter_type"] != "CPU"}
+    assert gpu_agree_pct == len(gate_pairs), f"GPU verdict agreement {agree_gpu}/{len(gate_pairs)}"
+
+    receipt["all_gates_pass"] = True
+    receipt["wall_seconds"] = round(time.time() - t0, 1)
+    (ART / "z5_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    print(json.dumps({k: receipt[k] for k in ("gate_mode_equivalence", "gate_ablation", "calibration_receipt",
+                                              "gate_blind", "gate_soft_hard", "gate_export", "gate_gpu_parity",
+                                              "all_gates_pass", "wall_seconds")}, indent=1))
+    print("Z5 ALL GATES PASS", flush=True)
+
+
+if __name__ == "__main__":
+    main()

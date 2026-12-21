@@ -1,0 +1,9 @@
+{
+  "model": "nomic-embed-text",
+  "e_dim": 768,
+  "n_unique_texts": 4762,
+  "normalized": "L2",
+  "embeddings_cache_sha256": "3aad2321256b76e435dd738eba76155b16e93440e4be35d4764a642dd66035ff",
+  "texts_list_sha256": "f750b9c80c2f8452c60901fd7250605ec2b66c9b57ce091529cd8e630a69f527",
+  "created_utc": "2026-12-21T05:03:00Z"
+}

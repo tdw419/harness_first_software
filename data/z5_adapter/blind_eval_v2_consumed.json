@@ -1,0 +1,17 @@
+{
+  "taxonomy_blind": {
+    "accuracy": 0.8,
+    "n_inclusion": 17,
+    "n_antonym": 3,
+    "inclusion_correct": 14,
+    "antonym_correct": 2,
+    "threshold": ">= 0.85",
+    "pass": false
+  },
+  "zeroneg_blind": {
+    "separation_at_tau_overlap": 1.0,
+    "tpr_said_in_meant": 1.0,
+    "n_rows": 13
+  },
+  "evaluated_once_after_freeze": true
+}

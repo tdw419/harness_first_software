@@ -1,0 +1,95 @@
+{"kind": "inclusion", "child": "poodle", "parent": "animal", "child_text": "a poodle", "parent_text": "the animal", "sha": "74f403e7a3f65951c838be9382e97109c7085ce2f9ea2f828ad17c80fefa65df"}
+{"kind": "inclusion", "child": "beagle", "parent": "animal", "child_text": "a beagle", "parent_text": "the animal", "sha": "8e49df3fe2953f029757b0c235bbf733dbf09a28ae6085375ff29681891e14c5"}
+{"kind": "inclusion", "child": "tabby cat", "parent": "animal", "child_text": "the tabby cat", "parent_text": "the animal", "sha": "75a981fb1cf4bb2c8f265b4d57d026bbc3819b8d47d522885ec5d7dfdf12a430"}
+{"kind": "inclusion", "child": "siamese cat", "parent": "animal", "child_text": "the siamese cat", "parent_text": "the animal", "sha": "7604ec752f669127abb0aefba7819b12570eb39e102325d8862d6500667f39fc"}
+{"kind": "inclusion", "child": "canary", "parent": "animal", "child_text": "the canary", "parent_text": "the animal", "sha": "da85293181d8301995cc594a7ac759857ca18f944055c8269b04597f0a177e32"}
+{"kind": "inclusion", "child": "falcon", "parent": "animal", "child_text": "the falcon", "parent_text": "the animal", "sha": "ca94a57ca6ec57173f7fbb7707a554d108d276d7be4b1d9f71d1871236b9b5d2"}
+{"kind": "inclusion", "child": "trout", "parent": "animal", "child_text": "the trout", "parent_text": "the animal", "sha": "cb4f318968c111b669272fa5da6022f02c6fb75f3217355670cd9d01cc5e5b39"}
+{"kind": "inclusion", "child": "salmon", "parent": "animal", "child_text": "the salmon", "parent_text": "the animal", "sha": "3c198bcde306a59757865b9d806a1b8e8f84f90f2c25cf02012eb945281ac910"}
+{"kind": "inclusion", "child": "colt", "parent": "animal", "child_text": "the colt", "parent_text": "the animal", "sha": "d7b6df3f127c0b35d0d98e7074710de6edd7c0c18140b09fb660ef42d35f48a7"}
+{"kind": "inclusion", "child": "mare", "parent": "animal", "child_text": "a mare", "parent_text": "the animal", "sha": "fda5294fbad3f49952e31e7aa9425b3e0c99897c449806a62a16df393d9efab7"}
+{"kind": "inclusion", "child": "poodle", "parent": "dog", "child_text": "a poodle", "parent_text": "a dog", "sha": "b37db212aac4642cdeba3cb76b731dddd6d2e72314a3da9fb75efd27e310af77"}
+{"kind": "inclusion", "child": "beagle", "parent": "dog", "child_text": "a beagle", "parent_text": "a dog", "sha": "0ab08da1d53f7949cf94a18d4a106f9821fad79f8c7748052017cb46ef6daf2a"}
+{"kind": "inclusion", "child": "dachshund", "parent": "dog", "child_text": "the dachshund", "parent_text": "a dog", "sha": "ff5127569f76829d4efcd0bd7ea91eb625e8ee8bb5ac4986942b7c544d0d6428"}
+{"kind": "inclusion", "child": "tabby cat", "parent": "cat", "child_text": "the tabby cat", "parent_text": "the cat", "sha": "5b9039450be45db5a9551b0a0c527002e5e60f487fc146dc1e99aa28cf8228a0"}
+{"kind": "inclusion", "child": "siamese cat", "parent": "cat", "child_text": "the siamese cat", "parent_text": "the cat", "sha": "d75e1cf8897562c285573594adf183a7c69b0399155f64710e6e6d37dcda6488"}
+{"kind": "inclusion", "child": "persian cat", "parent": "cat", "child_text": "the persian cat", "parent_text": "the cat", "sha": "0906beca6a105b18989509a66422de575fed1fcfa8d900581cab3f5eef644bf3"}
+{"kind": "inclusion", "child": "canary", "parent": "bird", "child_text": "the canary", "parent_text": "the bird", "sha": "2f0b11a4f43f474f63ad239df49a9da025082120b2fc34f3be8b0d80ffc3c185"}
+{"kind": "inclusion", "child": "falcon", "parent": "bird", "child_text": "the falcon", "parent_text": "the bird", "sha": "083bf6d3196269fe07382f3b71eb706c3eb0cccd777689b49cecbcf128fb5081"}
+{"kind": "inclusion", "child": "sparrow", "parent": "bird", "child_text": "a sparrow", "parent_text": "the bird", "sha": "2b3ff6ea7af325659eab02ed6d8d7f2a28c8bad45a275fccae455a92f018c14e"}
+{"kind": "inclusion", "child": "trout", "parent": "fish", "child_text": "the trout", "parent_text": "a fish", "sha": "e7310639d9eb33ac52665357d22eb9608db2155cf3cefa7c5bcb2069e2d63dbc"}
+{"kind": "inclusion", "child": "salmon", "parent": "fish", "child_text": "the salmon", "parent_text": "a fish", "sha": "0ac3dddbda57da4fd88c269c99af917a3b20e4aa7d3a141b82c2d15dbba1843d"}
+{"kind": "inclusion", "child": "carp", "parent": "fish", "child_text": "a carp", "parent_text": "a fish", "sha": "63630e7a6bc6678af920bb4368136a46127bce4431c36541414a354d3f3b3fa3"}
+{"kind": "inclusion", "child": "colt", "parent": "horse", "child_text": "the colt", "parent_text": "a horse", "sha": "3448bd6995b4f03c4f797669bb7af004bf54cc0f22bdfe1e709ec6946b2d0478"}
+{"kind": "inclusion", "child": "mare", "parent": "horse", "child_text": "a mare", "parent_text": "a horse", "sha": "0f1c57008b56cc872a71f9c0d5630b7f0ccbf5f540e186160f1cca2a0a9be74e"}
+{"kind": "inclusion", "child": "stallion", "parent": "horse", "child_text": "the stallion", "parent_text": "a horse", "sha": "42947094c28253c5e6da7f3e1439789a44b5ca4c962778d03c350ef27a5b1249"}
+{"kind": "inclusion", "child": "sedan", "parent": "vehicle", "child_text": "the sedan", "parent_text": "a vehicle", "sha": "bdc1b1351307984b5c69fc9b13214e7f75d6827bbcc114e3a2b68ac88d858d47"}
+{"kind": "inclusion", "child": "convertible", "parent": "vehicle", "child_text": "a convertible", "parent_text": "a vehicle", "sha": "4ee21d1e00257132b517ffd8c96d3683d3580c14f2d36e6bfb43708b9c198977"}
+{"kind": "inclusion", "child": "pickup truck", "parent": "vehicle", "child_text": "the pickup truck", "parent_text": "a vehicle", "sha": "f31408a08d3d12fd20162108aff202193ae1b757d977a3e02ba60fe4a1de4af8"}
+{"kind": "inclusion", "child": "hatchback", "parent": "vehicle", "child_text": "a hatchback", "parent_text": "a vehicle", "sha": "69c5fdc040ec24c4d7c97abaf57a6406aae7bcc5e06738029c6f8e874386d241"}
+{"kind": "inclusion", "child": "scooter", "parent": "vehicle", "child_text": "the scooter", "parent_text": "a vehicle", "sha": "3f1b36f0a0c2af98b9d17ada33d1534babe6eca80a6e12fa1d8ba251efdfa4b0"}
+{"kind": "inclusion", "child": "tram", "parent": "vehicle", "child_text": "a tram", "parent_text": "a vehicle", "sha": "4a5e5685ddfbe8720592623b49e9fb2737dade104d5547f08ab40aeec2b463ab"}
+{"kind": "inclusion", "child": "sedan", "parent": "car", "child_text": "the sedan", "parent_text": "the car", "sha": "ddf4c522281887f0ec21a26079a125917be4f7688afe8ae540f39e94a78e956d"}
+{"kind": "inclusion", "child": "convertible", "parent": "car", "child_text": "a convertible", "parent_text": "the car", "sha": "afef0e2a19881cbd31e99f03f258c423cba540dd6695fd5988ca6dd405b4a3bf"}
+{"kind": "inclusion", "child": "pickup truck", "parent": "car", "child_text": "the pickup truck", "parent_text": "the car", "sha": "ac3a163d8829abe297563c27bf874823fa71b59b7f8a0856701c122fb80aa88f"}
+{"kind": "inclusion", "child": "hatchback", "parent": "car", "child_text": "a hatchback", "parent_text": "the car", "sha": "8b2a85fc91340fb6be44da9ba7884ac88bae439204bb9e8b862240ff263ff6b1"}
+{"kind": "inclusion", "child": "granny smith apple", "parent": "fruit", "child_text": "the granny smith apple", "parent_text": "the fruit", "sha": "17d0f58e0b049dac2364426be84b359545916204c052ede63d4dfd2c7561dd99"}
+{"kind": "inclusion", "child": "blood orange", "parent": "fruit", "child_text": "the blood orange", "parent_text": "the fruit", "sha": "c147dd65fbbaeb872f9e7d7da7515624b4c458c68265addce09c45bc00bb8393"}
+{"kind": "inclusion", "child": "yellow banana", "parent": "fruit", "child_text": "the yellow banana", "parent_text": "the fruit", "sha": "290ec6e0c0eddd6ef1a69ecf73b81394b86f95ea180e35fb1e679b88dabbdb79"}
+{"kind": "inclusion", "child": "red cherry", "parent": "fruit", "child_text": "the red cherry", "parent_text": "the fruit", "sha": "52b7a5210cfbce436257743989c44f69e9b949cf8be78f71d4ca8e6a6cb77f6c"}
+{"kind": "inclusion", "child": "purple plum", "parent": "fruit", "child_text": "the purple plum", "parent_text": "the fruit", "sha": "b04813effbe01b5896878507da77ca27357ed3289a9e4273bdb3a16338d9b16e"}
+{"kind": "inclusion", "child": "white oak", "parent": "tree", "child_text": "the white oak", "parent_text": "a tree", "sha": "647b500e6c89a5e4ca4ac358e5c89c11f76a23d7eea223b0818b598dac0260fc"}
+{"kind": "inclusion", "child": "red maple", "parent": "tree", "child_text": "the red maple", "parent_text": "a tree", "sha": "0614c8c65087a5012622448167a109417156a2bb40a990ff85caf17940aa92ef"}
+{"kind": "inclusion", "child": "blue spruce", "parent": "tree", "child_text": "the blue spruce", "parent_text": "a tree", "sha": "086a7e138ddfc5f2f817fec95b5223853ff432d405c2c7dd9d2cfd2e53043e09"}
+{"kind": "inclusion", "child": "paper birch", "parent": "tree", "child_text": "the paper birch", "parent_text": "a tree", "sha": "12c271a012e88d784b8e08759c7887bb92e0d958e83dbc4776f89c175b65946d"}
+{"kind": "inclusion", "child": "claw hammer", "parent": "tool", "child_text": "the claw hammer", "parent_text": "the tool", "sha": "e8a0c417e97599cb47a7fea6b4eab0fe861f3eb0e4cb129a7dd8ed3b2d0d8afc"}
+{"kind": "inclusion", "child": "flathead screwdriver", "parent": "tool", "child_text": "the flathead screwdriver", "parent_text": "the tool", "sha": "9373d729d32dd8bb4c1a2fc7a1a93f311ae9360eeb7866d01eae0ea5c97c5fe4"}
+{"kind": "inclusion", "child": "brad nailer", "parent": "tool", "child_text": "the brad nailer", "parent_text": "the tool", "sha": "fdf8426a6c33224360d08d46e1b7555c3192e61302df7dd9530fdf5f6c086975"}
+{"kind": "inclusion", "child": "grand piano", "parent": "instrument", "child_text": "the grand piano", "parent_text": "the instrument", "sha": "7fefa1dfbec51b06d02defe68d00fd46a08a8f0a1ed0d3e98d48613699f85487"}
+{"kind": "inclusion", "child": "bass violin", "parent": "instrument", "child_text": "the bass violin", "parent_text": "the instrument", "sha": "bc8f11e5689d9a069475e06179b05c046e0715a977f62ccb54feffbdb91f5898"}
+{"kind": "inclusion", "child": "steel drum", "parent": "instrument", "child_text": "the steel drum", "parent_text": "the instrument", "sha": "3b65dca8976d9624294161b33bd11204b078ec8ec9679ab05621160b1e5c15fb"}
+{"kind": "inclusion", "child": "mason jar", "parent": "container", "child_text": "the mason jar", "parent_text": "the container", "sha": "efab0fa61b0fb72a00be58b42a36439757afa46023879837ba7aa0821b5cb351"}
+{"kind": "inclusion", "child": "tin can", "parent": "container", "child_text": "the tin can", "parent_text": "the container", "sha": "6601c4532cc114e1d20ed80ee0fc3eca8d93f7806f38f366d599b9ba987da172"}
+{"kind": "inclusion", "child": "wine barrel", "parent": "container", "child_text": "the wine barrel", "parent_text": "the container", "sha": "49e7791908b84b24562f38468640bf95bff36276b61f189e516b0a509f821700"}
+{"kind": "inclusion", "child": "rocking chair", "parent": "furniture", "child_text": "the rocking chair", "parent_text": "a furniture", "sha": "a1c8152b99b6d5d96fa130e1c1f97d649fbc11f8b72a578682b39bd1bfadda7c"}
+{"kind": "inclusion", "child": "oak table", "parent": "furniture", "child_text": "the oak table", "parent_text": "a furniture", "sha": "df1ad551f85b484e94f0d27803a190211f75b433e5b498ddeeae77680ad9b19b"}
+{"kind": "inclusion", "child": "pine bookshelf", "parent": "furniture", "child_text": "the pine bookshelf", "parent_text": "a furniture", "sha": "4a1af60197374f35b1f5b44778e50de2d7803a3344e6fc879043bbc2f03992b6"}
+{"kind": "inclusion", "child": "poodle", "parent": "animal", "child_text": "a poodle", "parent_text": "the animal", "sha": "74f403e7a3f65951c838be9382e97109c7085ce2f9ea2f828ad17c80fefa65df"}
+{"kind": "inclusion", "child": "beagle", "parent": "animal", "child_text": "a beagle", "parent_text": "the animal", "sha": "8e49df3fe2953f029757b0c235bbf733dbf09a28ae6085375ff29681891e14c5"}
+{"kind": "inclusion", "child": "tabby cat", "parent": "animal", "child_text": "the tabby cat", "parent_text": "the animal", "sha": "75a981fb1cf4bb2c8f265b4d57d026bbc3819b8d47d522885ec5d7dfdf12a430"}
+{"kind": "inclusion", "child": "canary", "parent": "animal", "child_text": "the canary", "parent_text": "the animal", "sha": "da85293181d8301995cc594a7ac759857ca18f944055c8269b04597f0a177e32"}
+{"kind": "inclusion", "child": "trout", "parent": "animal", "child_text": "the trout", "parent_text": "the animal", "sha": "cb4f318968c111b669272fa5da6022f02c6fb75f3217355670cd9d01cc5e5b39"}
+{"kind": "inclusion", "child": "colt", "parent": "animal", "child_text": "the colt", "parent_text": "the animal", "sha": "d7b6df3f127c0b35d0d98e7074710de6edd7c0c18140b09fb660ef42d35f48a7"}
+{"kind": "inclusion", "child": "sedan", "parent": "vehicle", "child_text": "the sedan", "parent_text": "a vehicle", "sha": "bdc1b1351307984b5c69fc9b13214e7f75d6827bbcc114e3a2b68ac88d858d47"}
+{"kind": "inclusion", "child": "canary", "parent": "vertebrate", "child_text": "the canary", "parent_text": "a vertebrate", "sha": "1ae916f34c8e4a6647029ab21e39d68d497fca7b72bd7ade6e3e232d6447c400"}
+{"kind": "inclusion", "child": "trout", "parent": "vertebrate", "child_text": "the trout", "parent_text": "a vertebrate", "sha": "500274805ba9fac2f9e1ead618dfbcdc93702b290e83b01044b5b224a6569e82"}
+{"kind": "inclusion", "child": "granny smith apple", "parent": "plant", "child_text": "the granny smith apple", "parent_text": "the plant", "sha": "d869eed8371600cba1bc5b19de238d83547474f75bd3950380f4b4d972b3f10f"}
+{"kind": "inclusion", "child": "white oak", "parent": "plant", "child_text": "the white oak", "parent_text": "the plant", "sha": "0d161ffd7f0b8b70108cec9aaef85e4bcc6ebac87af41f6d06c402b5ee12f74a"}
+{"kind": "inclusion", "child": "blood orange", "parent": "citrus", "child_text": "the blood orange", "parent_text": "the citrus", "sha": "f22ffa33d26f5c8c0696268e27a46d88a32bc25696f0669ad3c96ed6e70dc6ec"}
+{"kind": "inclusion", "child": "lemon", "parent": "citrus", "child_text": "the lemon", "parent_text": "the citrus", "sha": "c08341c4a9b85ccedff8f3c336aa727dd0084a84fe557470f08faee7f7f02942"}
+{"kind": "inclusion", "child": "lime", "parent": "citrus", "child_text": "a lime", "parent_text": "the citrus", "sha": "e8df5d33810235ca38e5c338c0001eeae003f702b68a53d323122f86873c573b"}
+{"kind": "inclusion", "child": "sedan", "parent": "wheeled vehicle", "child_text": "the sedan", "parent_text": "the wheeled vehicle", "sha": "c257bf584d3d1cca01472b32e3e042065862aad13da8535a405749a65ff81188"}
+{"kind": "inclusion", "child": "scooter", "parent": "wheeled vehicle", "child_text": "the scooter", "parent_text": "the wheeled vehicle", "sha": "6711fb187243c673a29debe62fa19e6c64fb161eff0400844c258e4b1eeb290c"}
+{"kind": "inclusion", "child": "tram", "parent": "wheeled vehicle", "child_text": "a tram", "parent_text": "the wheeled vehicle", "sha": "39d439644ed53a05156e18085602c76c726816b04a45452ab29f82eace5e888e"}
+{"kind": "inclusion", "child": "sparrow", "parent": "vertebrate", "child_text": "a sparrow", "parent_text": "a vertebrate", "sha": "61e592fd810842fa17a8092737df491ba6a5a18b407ac3ab419bf47659cf4714"}
+{"kind": "inclusion", "child": "carp", "parent": "vertebrate", "child_text": "a carp", "parent_text": "a vertebrate", "sha": "dc529809dd5b3898d7b419f7c2b19c402bcd6a3050b56b61caca3a2b6995f27b"}
+{"kind": "antonym", "a": "hot", "b": "cold", "a_text": "the hot", "b_text": "the cold", "sha": "b2cbd78cdec9d138ff292bf43a6e70c0d2860e06b3ff32deced36b0438a21b5b"}
+{"kind": "antonym", "a": "open", "b": "closed", "a_text": "the open", "b_text": "the closed", "sha": "cb1a39536bb2531c956a4f94198fa01e052d350566f5f103764dd2f2cb5fcac6"}
+{"kind": "antonym", "a": "wet", "b": "dry", "a_text": "the wet", "b_text": "the dry", "sha": "19e0a143a52448ac4055d66526516b135a26ec051c93238c4e4d297f88562742"}
+{"kind": "antonym", "a": "bright", "b": "dark", "a_text": "the bright", "b_text": "a dark", "sha": "6e418ae052f4013ccd2ae5306de544c70548f733a2f0b31386913dd834766b55"}
+{"kind": "antonym", "a": "fast", "b": "slow", "a_text": "the fast", "b_text": "a slow", "sha": "45d88d5360412788c3993b1f3b93f440f1555d58199c1afadade6563e6df4836"}
+{"kind": "antonym", "a": "loud", "b": "quiet", "a_text": "the loud", "b_text": "the quiet", "sha": "cde7ee72683ee976d2eeb886dd3ecf082f1b917039e40da97042a4ffbe150ede"}
+{"kind": "antonym", "a": "heavy", "b": "light", "a_text": "the heavy", "b_text": "the light", "sha": "ec0c93eb700c38fd9f36023e9848809df614a4cfeb9eed809718575506a67350"}
+{"kind": "antonym", "a": "rough", "b": "smooth", "a_text": "a rough", "b_text": "a smooth", "sha": "797441c444ac959ad50001c37d05f0bfcd0bf4dbf49dda8455b1fe18b9e02e75"}
+{"kind": "antonym", "a": "early", "b": "late", "a_text": "the early", "b_text": "a late", "sha": "e7627948df9ec4bbcf924bf751f43b66a2cafd5bdb9fe9cc006f4db5b0cc43fd"}
+{"kind": "antonym", "a": "full", "b": "empty", "a_text": "the full", "b_text": "the empty", "sha": "2ee7352cd6762d3af1809bdc62ed756e1e06b543788f9a6d132d74a8912f49b3"}
+{"kind": "antonym", "a": "strong", "b": "weak", "a_text": "a strong", "b_text": "a weak", "sha": "6846fba20168f401dcc569ea3f88bc8f3d14aec87fc723d6ce67f159dfc6c4dc"}
+{"kind": "antonym", "a": "wide", "b": "narrow", "a_text": "a wide", "b_text": "a narrow", "sha": "a31bb105b70af80f612dfd8ae55307f37b3d4334064250684e1de66a5f9771de"}
+{"kind": "antonym", "a": "dense", "b": "sparse", "a_text": "a dense", "b_text": "a sparse", "sha": "83879b31fe793f87666ea6627ae83f840a385798eab3cd08d969ceecba1f246f"}
+{"kind": "antonym", "a": "rigid", "b": "flexible", "a_text": "the rigid", "b_text": "a flexible", "sha": "cd013fd5883c07c497e8004b59d5a23114b3993c86443c0725abe6319c483737"}
+{"kind": "antonym", "a": "visible", "b": "hidden", "a_text": "a visible", "b_text": "the hidden", "sha": "deb0f3b6f30eda9ceef28c8a038dc02d86ac5574f82392ee075f260f588d5b78"}
+{"kind": "antonym", "a": "stable", "b": "unstable", "a_text": "a stable", "b_text": "a unstable", "sha": "ec57a1f27155914b5d60b17fecbc0a343bc208c90afc0d8e269c0bb088468607"}
+{"kind": "antonym", "a": "clean", "b": "dirty", "a_text": "the clean", "b_text": "the dirty", "sha": "c19c80b7ab78fac750f41bb9063ca899a2801d59b095c78327602b5405b3ab6f"}
+{"kind": "antonym", "a": "sharp", "b": "blunt", "a_text": "a sharp", "b_text": "the blunt", "sha": "fc7c9d6d37887cb5d37418ca923523e532d2406d80cfddf13562b248763b3295"}
+{"kind": "antonym", "a": "deep", "b": "shallow", "a_text": "a deep", "b_text": "a shallow", "sha": "8e0dd7ec57141231b5776dac754215a5202b847b0d753b7eeea9402791c6f075"}
+{"kind": "antonym", "a": "rich", "b": "poor", "a_text": "a rich", "b_text": "the poor", "sha": "dd72f0197a369b204f980d172cf47da2323d2a6e7bad5cd1e7c8f49376f14b32"}

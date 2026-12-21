@@ -1,0 +1,44 @@
+{
+  "dev_run": true,
+  "blind_preserved": true,
+  "promoted_arm": "flag_only",
+  "tau_contain": 0.07,
+  "tau_overlap": 0.02,
+  "cal_miss_count": 5,
+  "cal_misses": [
+    {
+      "kind": "inc",
+      "c": 0.004,
+      "o": 0.004,
+      "pair": "a topaz < a gem"
+    },
+    {
+      "kind": "inc",
+      "c": 0.016,
+      "o": 0.016,
+      "pair": "the garnet < a gem"
+    },
+    {
+      "kind": "inc",
+      "c": 0.042,
+      "o": 0.042,
+      "pair": "the copper < the conductor"
+    },
+    {
+      "kind": "ant",
+      "c": 0.07,
+      "o": 0.07,
+      "pair": "a elastic vs a brittle"
+    },
+    {
+      "kind": "ant",
+      "c": 0.0,
+      "o": 0.575,
+      "pair": "the fragrant vs the fetid"
+    }
+  ],
+  "zn_cal": {
+    "tpr": 1.0,
+    "sep": 1.0
+  }
+}
