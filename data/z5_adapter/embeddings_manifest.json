@@ -1,9 +1,10 @@
 {
   "model": "nomic-embed-text",
   "e_dim": 768,
-  "n_unique_texts": 4762,
+  "n_unique_texts": 4788,
   "normalized": "L2",
-  "embeddings_cache_sha256": "3aad2321256b76e435dd738eba76155b16e93440e4be35d4764a642dd66035ff",
-  "texts_list_sha256": "f750b9c80c2f8452c60901fd7250605ec2b66c9b57ce091529cd8e630a69f527",
-  "created_utc": "2026-12-21T05:03:00Z"
+  "embeddings_cache_sha256": "3865fd4aee770ef0e2b4e4879dc7acca1e51f78dbf5c15bc30b08c06944939eb",
+  "texts_list_sha256": "53d08ad7c9e220fa45c5f527ac7edb76f62646c7041daacb711cd3de7978a824",
+  "created_utc": "2026-12-22T14:08:38Z",
+  "merge_note": "v3 top-up: existing vectors preserved byte-identical; only missing v3 blind texts embedded"
 }

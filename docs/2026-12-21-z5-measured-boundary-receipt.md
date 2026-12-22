@@ -115,3 +115,68 @@ sidecar. All three are operator-scope changes.
 - NaN tripwire + grad clipping (5.0) added after config-1 instability.
 - Soft-vs-hard smoothing bias fix: reference volumes smoothed identically to the
   intersection (±β·ln2 cancels; identity pairs score exactly 1.0).
+
+---
+
+## Addendum — union-v3 arm (2026-12-22): architecture change executed, landing FAILED pre-blind
+
+Status update: blind_v3 remains VIRGIN (the landing run asserted at ZeroNeg calibration,
+BEFORE blind eval — `blind_eval.json` untouched since the v1 era, mtime 2026-12-20).
+
+### What was done
+- Multi-box union architecture (UNION_K=2, D=32 unchanged): per-phrase K-box unions;
+  soft union containment (logaddexp OR) + soft cross-pair max overlap; hard judges
+  max-over-cross-pairs; Mode B export K slots/text; GPU-gate K×K cross products.
+  FullPolar params 853,760 (was 820,864). Single-box artifacts archived in
+  `data/z5_adapter/archive_singlebox_v1/`.
+- Dev cycle (cal = 30 rows, pre-retirement): cal misses 5 -> 3, inclusions clean,
+  ZeroNeg cal 1.0/1.0. This motivated the blind_v3 retirement protocol.
+- Blind v2 retired verbatim into cal (never trained on; disclosed in
+  `taxonomy_manifest.provenance`); blind_v3 minted (reptile/watercraft/vegetable/
+  footwear, difficulty-matched, disclosed); cache extended 4,762 -> 4,788 texts
+  (SHA `3865fd4a…`, existing vectors byte-preserved); train split byte-identical
+  (git-verified).
+
+### Landing failure — measured, not anecdotal
+Calibration picked tau_contain=0.89 (only tau with taxonomy FPR <= 0.05); ZeroNeg
+TPR(said<meant) = 0.308 < 0.85 -> assert. Distribution scan (flag_only, saved weights):
+
+| tau | taxonomy FPR | inc recall | ZN TPR |
+|------|------|------|------|
+| 0.02 | 0.222 | 0.951 | 1.000 |
+| 0.10 | 0.111 | 0.707 | 0.923 |
+| 0.30 | 0.111 | 0.537 | 0.846 |
+| 0.89 | 0.000 | 0.024 | 0.308 |
+
+NO tau satisfies (FPR <= 0.05 AND ZN TPR >= 0.85): the spec §5 shared-threshold
+contract is unsatisfiable for this architecture on this corpus.
+
+### Corrected anatomy (supersedes the dev-run reading)
+1. **Dev-run "inclusions clean" was a cal-composition artifact** — the retired hard
+   rows were not in the dev cal. Landing cal (50 rows) exposes them still failing:
+   `mead⊂drink` c=0.006, `hornet⊂stinger` c=0.006, `cumulus⊂cloud` c=0.021.
+   The union architecture did NOT fix the v2 blind misses.
+2. **`sour/sweet` containment = 0.89.** Near-identical in frozen nomic space; a
+   faithful union MUST contain itself. This single row holds FPR at 0.111 for all
+   tau < 0.89. (`nocturnal/diurnal` c=0.053 contributes marginally.)
+3. The geometry limit now manifests in the CONTAINMENT axis (v2: overlap axis).
+   Any faithful representation of near-identical antonyms cannot be disjoint;
+   any disjoint representation is unfaithful. This is an information limit of
+   the frozen embedder, now measured on both axes.
+
+### Negative results (verbatim, standing)
+- Arm C (full_polar) collapsed a THIRD time (mean_P = 0.0). Formally retired:
+  three independent strikes, never promoted.
+- Union-v3 fails joint calibration. The union code itself is sound (smoke-verified;
+  soft/hard judges consistent) and remains available, but does not clear the gate.
+
+### Paths forward (operator decision; blind_v3 stays virgin until one is GO'd)
+- B1: per-axis thresholds (tau_contain_tax / tau_contain_zn) — spec §5 amendment;
+  does NOT by itself fix taxonomy FPR (sour/sweet still blocks it).
+- B2: corpus QA with disclosure — the corpus contains rows the frozen embedder
+  cannot express (`sour/sweet`-class antonyms, `hornet⊂stinger`-class inclusions
+  that are HAS-not-IS relations). Re-authoring eval-adjacent rows post-hoc is
+  fishing-adjacent; would need explicit operator GO + provenance disclosure.
+- B3: embedder fine-tune / antonym-lexicon sidecar (architecture change, operator scope).
+- C: scope Z5 to ZeroNeg-only (both consumed blinds scored 1.0/1.0 there — the
+  unambiguous pass).

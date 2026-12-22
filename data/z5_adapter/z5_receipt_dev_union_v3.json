@@ -1,0 +1,32 @@
+{
+  "dev_run": true,
+  "blind_preserved": true,
+  "promoted_arm": "flag_only",
+  "tau_contain": 0.02,
+  "tau_overlap": 0.04,
+  "cal_miss_count": 3,
+  "cal_misses": [
+    {
+      "kind": "ant",
+      "c": 0.0,
+      "o": 0.06,
+      "pair": "the ancient vs the modern"
+    },
+    {
+      "kind": "ant",
+      "c": 0.003,
+      "o": 0.047,
+      "pair": "a elastic vs a brittle"
+    },
+    {
+      "kind": "ant",
+      "c": 0.001,
+      "o": 0.658,
+      "pair": "the fragrant vs the fetid"
+    }
+  ],
+  "zn_cal": {
+    "tpr": 1.0,
+    "sep": 1.0
+  }
+}

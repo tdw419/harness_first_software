@@ -117,17 +117,19 @@ def main():
         lo_s, hi_s = boxes_at(s_i, one, pos_idxs=h_i)
         lo_h, hi_h = boxes_at(h_i, zer)
         lo_m, hi_m = boxes_at(m_i, zer)
+        K = z5a.UNION_K
         pc, ov_sh, ov_mh = [], [], []
         n_abstain = 0
         for k in range(len(rows)):
-            if z5a.box_abstains(lo_s[k], hi_s[k]) or z5a.box_abstains(lo_m[k], hi_m[k]) \
-               or z5a.box_abstains(lo_h[k], hi_h[k]):
+            bx_s = [(lo_s[k, i].tolist(), hi_s[k, i].tolist()) for i in range(K)]
+            bx_m = [(lo_m[k, i].tolist(), hi_m[k, i].tolist()) for i in range(K)]
+            bx_h = [(lo_h[k, i].tolist(), hi_h[k, i].tolist()) for i in range(K)]
+            if z5a.union_abstains(bx_s) or z5a.union_abstains(bx_m) or z5a.union_abstains(bx_h):
                 n_abstain += 1
                 continue
-            c, _ = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_m[k], hi_m[k])
-            _, o1 = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_h[k], hi_h[k])
-            _, o2 = z5a.hard_pair_stats(lo_m[k], hi_m[k], lo_h[k], hi_h[k])
-            pc.append(c); ov_sh.append(o1); ov_mh.append(o2)
+            pc.append(z5a.hard_union_containment(bx_s, bx_m))
+            ov_sh.append(z5a.hard_union_overlap_max(bx_s, bx_h))
+            ov_mh.append(z5a.hard_union_overlap_max(bx_m, bx_h))
         return {"mean_P_meant_given_said": float(np.mean(pc)),
                 "mean_overlap_said_heard": float(np.mean(ov_sh)),
                 "mean_overlap_meant_heard": float(np.mean(ov_mh)),
@@ -173,7 +175,9 @@ def main():
     cal_boxes = {}
     for split in ("cal", "blind", "train"):
         lo_np, hi_np = model_boxes(promoted, fp, T.tax_emb[split]["emb"])
-        cal_boxes[split] = {t: (lo_np[i].tolist(), hi_np[i].tolist()) for i, t in enumerate(T.tax_emb[split]["uniq"])}
+        cal_boxes[split] = {t: [(lo_np[i, k].tolist(), hi_np[i, k].tolist())
+                                for k in range(z5a.UNION_K)]
+                            for i, t in enumerate(T.tax_emb[split]["uniq"])}
 
     def tax_stats(split):
         out = {"inc": [], "ant": []}
@@ -185,10 +189,11 @@ def main():
             else:
                 a, b = cal_boxes[split][r["a_text"]], cal_boxes[split][r["b_text"]]
                 key = "ant"
-            if z5a.box_abstains(a[0], a[1]) or z5a.box_abstains(b[0], b[1]):
+            if z5a.union_abstains(a) or z5a.union_abstains(b):
                 n_abstain += 1
                 continue
-            c, o = z5a.hard_pair_stats(a[0], a[1], b[0], b[1])
+            c = z5a.hard_union_containment(a, b)
+            o = z5a.hard_union_overlap_max(a, b)
             out[key].append((c, o, r))
         return out, n_abstain
 
@@ -242,11 +247,15 @@ def main():
         lo_s, hi_s = lo_s.cpu().numpy(), hi_s.cpu().numpy()
         lo_h, hi_h = lo_h.cpu().numpy(), hi_h.cpu().numpy()
         lo_m, hi_m = lo_m.cpu().numpy(), hi_m.cpu().numpy()
+        K = z5a.UNION_K
         rows_out = []
         for k, r in enumerate(rows):
-            c, _ = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_m[k], hi_m[k])
-            _, o_sh = z5a.hard_pair_stats(lo_s[k], hi_s[k], lo_h[k], hi_h[k])
-            _, o_mh = z5a.hard_pair_stats(lo_m[k], hi_m[k], lo_h[k], hi_h[k])
+            bx_s = [(lo_s[k, i].tolist(), hi_s[k, i].tolist()) for i in range(K)]
+            bx_m = [(lo_m[k, i].tolist(), hi_m[k, i].tolist()) for i in range(K)]
+            bx_h = [(lo_h[k, i].tolist(), hi_h[k, i].tolist()) for i in range(K)]
+            c = z5a.hard_union_containment(bx_s, bx_m)
+            o_sh = z5a.hard_union_overlap_max(bx_s, bx_h)
+            o_mh = z5a.hard_union_overlap_max(bx_m, bx_h)
             rows_out.append({"c_sm": c, "o_sh": o_sh, "o_mh": o_mh, "sha": r["sha"]})
         return rows_out
 
@@ -345,25 +354,27 @@ def main():
                 lo_s, hi_s, _ = fp(emb)
             else:
                 lo_s, hi_s = fp(emb)
-            soft_map = {t: (lo_s[i].cpu().numpy(), hi_s[i].cpu().numpy())
+            soft_map = {t: (lo_s[i], hi_s[i])  # per-text torch (K, D)
                         for i, t in enumerate(T.tax_emb[split]["uniq"])}
             for r in T.splits[split]:
                 if r["kind"] == "inclusion":
                     a, b = soft_map[r["child_text"]], soft_map[r["parent_text"]]
                 else:
                     a, b = soft_map[r["a_text"]], soft_map[r["b_text"]]
-                lp, lov = z5a.soft_pair_stats(torch.tensor(a[0]), torch.tensor(a[1]),
-                                              torch.tensor(b[0]), torch.tensor(b[1]), beta_end, tau_end)
-                soft_inc = float(torch.exp(lp)) >= tau_contain
-                soft_disj = float(torch.exp(lov)) <= tau_overlap
+                a0 = (a[0].unsqueeze(0), a[1].unsqueeze(0))
+                b0 = (b[0].unsqueeze(0), b[1].unsqueeze(0))
+                lp = z5a.soft_union_containment(a0[0], a0[1], b0[0], b0[1], beta_end, tau_end)
+                lov = z5a.soft_union_overlap_max(a0[0], a0[1], b0[0], b0[1], beta_end, tau_end)
+                soft_inc = float(torch.exp(lp[0])) >= tau_contain
+                soft_disj = float(torch.exp(lov[0])) <= tau_overlap
                 if r["kind"] == "inclusion":
                     ha, hb = cal_boxes[split][r["child_text"]], cal_boxes[split][r["parent_text"]]
-                    c, o = z5a.hard_pair_stats(ha[0], ha[1], hb[0], hb[1])
+                    c = z5a.hard_union_containment(ha, hb)
                     hard_inc = c >= tau_contain
                     agree += int(soft_inc == hard_inc); total += 1
                 else:
                     ha, hb = cal_boxes[split][r["a_text"]], cal_boxes[split][r["b_text"]]
-                    c, o = z5a.hard_pair_stats(ha[0], ha[1], hb[0], hb[1])
+                    o = z5a.hard_union_overlap_max(ha, hb)
                     hard_disj = (o <= tau_overlap)
                     agree += int(soft_disj == hard_disj); total += 1
     soft_hard_pct = agree / total
@@ -377,7 +388,8 @@ def main():
     export_texts = sorted({t for split in ("train", "cal", "blind") for t in T.tax_emb[split]["uniq"]}
                           | {t for name in ("train", "cal", "blind")
                              for t in T.zn[name]["umap"].keys()})
-    n_boxes = len(export_texts)
+    K = z5a.UNION_K
+    n_boxes = len(export_texts) * K
     assert n_boxes <= (ATLAS_SIDE * ATLAS_SIDE) // 64, f"{n_boxes} boxes exceed side {ATLAS_SIDE}"
     # said-texts export their production raw_polar box (negation shift with
     # e_pos = heard sibling); affirmative texts export their meant_only box.
@@ -396,9 +408,12 @@ def main():
         else:
             lo_t, hi_t = fp(emb_all, flags)
     lo_np, hi_np = lo_t.cpu().numpy(), hi_t.cpu().numpy()
-    boxes = [(lo_np[i].tolist(), hi_np[i].tolist()) for i in range(n_boxes)]
-    for lo, hi in boxes:
-        assert not z5a.box_abstains(lo, hi), "degenerate box in export set"
+    # flattened layout: text i occupies slots [i*K, i*K + K)
+    boxes = [(lo_np[i, k].tolist(), hi_np[i, k].tolist())
+             for i in range(len(export_texts)) for k in range(K)]
+    for i in range(len(export_texts)):
+        assert not z5a.union_abstains(boxes[i * K:(i + 1) * K]), \
+            f"degenerate union for export text #{i}"
 
     rgba, side = bs.pack_atlas([bs.Box(lo, hi) for lo, hi in boxes], side=ATLAS_SIDE)
     png = png_from_rgba(rgba, side)
@@ -411,8 +426,10 @@ def main():
         "artifact": "geos_boxes_v2.rts.png",
         "mode": "B (versioned inductive atlas — fresh nomic-embed-text -> R^32 frame)",
         "promoted_arm": promoted,
+        "union_k": K,
         "side": ATLAS_SIDE,
         "capacity_boxes": ATLAS_SIDE * ATLAS_SIDE // 64,
+        "n_texts": len(export_texts),
         "n_boxes": n_boxes,
         "export_scope": EXPORT_SCOPE,
         "atlas_sha256": atlas_sha,
@@ -420,7 +437,9 @@ def main():
         "embedding_cache_sha256": receipt["embedding_cache_sha256"],
         "calibration": {"tau_contain": tau_contain, "tau_overlap": tau_overlap,
                         "receipt": "data/z5_adapter/calibration_receipt.json"},
-        "box_layout": "box_i occupies 64 floats = 64 RGBA pixels along Hilbert d2xy (box_substrate.pack_atlas)",
+        "box_layout": f"text_i occupies {K} consecutive 64-float slots = "
+                      f"{K * 64} RGBA pixels along Hilbert d2xy (box_substrate.pack_atlas); "
+                      "concept = UNION of its K boxes (containment = max cross-pair)",
         "threshold_application": "callers apply (tau_contain, tau_overlap) over raw [contain, overlap] floats — "
                                  "box_substrate.py and box_query.wgsl remain SHA-pinned and unmutated",
         "v1_handoff_untouched": True,
@@ -433,15 +452,22 @@ def main():
                               "v1_handoff_sha_unchanged": True, "handoff": "docs/box_substrate_v2_handoff.json"}
 
     # ---------------- gate 5b: GPU substrate parity through exported atlas ----------------
+    # Each LOGICAL pair (text_a, text_b) expands to the K x K cross product of
+    # its union slots; the union verdict aggregates max containment / max
+    # overlap over the block — identical semantics to the host hard judges.
+    gate_logical = []
     gate_pairs = []
-    gate_boxes = []
-    bmap = {t: i for i, t in enumerate(export_texts)}
+    bmap = {t: i * K for i, t in enumerate(export_texts)}
     for r in T.splits["cal"] + T.splits["blind"]:
         if r["kind"] == "inclusion":
-            gate_pairs.append((bmap[r["child_text"]], bmap[r["parent_text"]]))
+            gate_logical.append((bmap[r["child_text"]], bmap[r["parent_text"]]))
         else:
-            gate_pairs.append((bmap[r["a_text"]], bmap[r["b_text"]]))
-    gate_pairs += [(bmap[t], bmap[t]) for t in export_texts[:16]]  # identity sanity pairs
+            gate_logical.append((bmap[r["a_text"]], bmap[r["b_text"]]))
+    gate_logical += [(bmap[t], bmap[t]) for t in export_texts[:16]]  # identity sanity pairs
+    for ia, ib in gate_logical:
+        for k1 in range(K):
+            for k2 in range(K):
+                gate_pairs.append((ia + k1, ib + k2))
     gate_input = {"side": side, "atlas_rgba_b64": base64.b64encode(rgba).decode(),
                   "boxes": boxes, "pairs": gate_pairs}
     gate_in_path = ART / "z5_gpu_gate_input.json"
@@ -457,22 +483,25 @@ def main():
     (ART / "z5_gpu_gate_output.json").write_text(json.dumps(gate_out, indent=2) + "\n")
 
     agree_gpu = 0
-    for k, pr in enumerate(gate_pairs):
-        a, b = boxes[pr[0]], boxes[pr[1]]
-        c, o = z5a.hard_pair_stats(a[0], a[1], b[0], b[1])
-        gc, go = gate_out["stats"][k]
+    for j, (ia, ib) in enumerate(gate_logical):
+        block = gate_out["stats"][j * K * K:(j + 1) * K * K]
+        gc_max = max(s[0] for s in block)
+        go_max = max(s[1] for s in block)
+        c = z5a.hard_union_containment(boxes[ia:ia + K], boxes[ib:ib + K])
+        o = z5a.hard_union_overlap_max(boxes[ia:ia + K], boxes[ib:ib + K])
         hard_inc = c >= tau_contain
-        gpu_inc = gc >= tau_contain
+        gpu_inc = gc_max >= tau_contain
         hard_dis = o <= tau_overlap
-        gpu_dis = go <= tau_overlap
+        gpu_dis = go_max <= tau_overlap
         agree_gpu += int(hard_inc == gpu_inc and hard_dis == gpu_dis)
-    gpu_agree_pct = agree_gpu / len(gate_pairs)
+    gpu_agree_pct = agree_gpu / len(gate_logical)
     receipt["gate_gpu_parity"] = {"adapter": f"{gate_out['adapter_vendor']} {gate_out['adapter_device']}",
                                   "backend": gate_out["backend"], "adapter_type": gate_out["adapter_type"],
-                                  "n_pairs": len(gate_pairs), "verdict_agreement": round(gpu_agree_pct, 4),
+                                  "n_logical_pairs": len(gate_logical), "n_gate_pairs": len(gate_pairs),
+                                  "verdict_agreement": round(gpu_agree_pct, 4),
                                   "atlas_sha256": gate_out["atlas_sha256"],
-                                  "pass": gpu_agree_pct == len(gate_pairs) and gate_out["adapter_type"] != "CPU"}
-    assert gpu_agree_pct == len(gate_pairs), f"GPU verdict agreement {agree_gpu}/{len(gate_pairs)}"
+                                  "pass": gpu_agree_pct == len(gate_logical) and gate_out["adapter_type"] != "CPU"}
+    assert gpu_agree_pct == len(gate_logical), f"GPU verdict agreement {agree_gpu}/{len(gate_logical)}"
 
     receipt["all_gates_pass"] = True
     receipt["wall_seconds"] = round(time.time() - t0, 1)

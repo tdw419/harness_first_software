@@ -57,6 +57,15 @@ PSI_SHIFT_CAP = 2.0    # tanh bound on the N_psi shift: prevents runaway deltas
 # The hinge applies constant pressure until overlap <= ANT_EPS.
 ANT_EPS = 0.02
 ANT_W = 4.0
+# Multi-box union architecture (v3, 2026-12-22): each phrase maps to UNION_K
+# boxes; a concept is the UNION of its boxes. Boundary-receipt diagnosis: broad
+# multi-modal categories (beverage, gem) and gradable-adjective antonyms need
+# non-convex geometry that a single axis-aligned box cannot express. Keeping
+# D=64 (spec §3.1 width) preserves the Mode B atlas format and the Z3 GPU-gate
+# contract; only the per-text slot count grows (K=2). Judge semantics:
+# containment(child, union(p)) = max over cross pairs; disjointness = max
+# cross-pair overlap (unions disjoint iff every pairwise overlap is ~0).
+UNION_K = 2
 BETA_START, TAU_START = 0.10, 0.10
 BETA_END, TAU_END = 0.01, 0.01
 ANNEAL_FRACTION = 0.30  # final 30% of epochs log-anneal (spec §3.3)
@@ -67,34 +76,35 @@ PR_MARGIN = 0.60        # containment margin for hold pairs; (1 - margin) ceilin
 # ---------------------------------------------------------------- model
 
 class BaseMLP(nn.Module):
-    """Linear(768,256) -> LN -> GELU -> Linear(256,64): 213,824 params (spec §3.1)."""
+    """Linear(768,256) -> LN -> GELU -> Linear(256, K*2*64): union raw output."""
 
     def __init__(self, in_dim=E_DIM):
         super().__init__()
         self.fc1 = nn.Linear(in_dim, 256)
         self.ln = nn.LayerNorm(256)
-        self.fc2 = nn.Linear(256, 2 * D)
+        self.fc2 = nn.Linear(256, UNION_K * 2 * D)
 
     def forward(self, x):
         return self.fc2(F.gelu(self.ln(self.fc1(x))))
 
 
 class Npsi(nn.Module):
-    """Linear(2304,256) -> LN -> GELU -> Linear(256,64): 607,040 params (spec §3.1)."""
+    """Linear(2304,256) -> LN -> GELU -> Linear(256, K*2*64): union shift output."""
 
     def __init__(self, in_dim=3 * E_DIM):
         super().__init__()
         self.fc1 = nn.Linear(in_dim, 256)
         self.ln = nn.LayerNorm(256)
-        self.fc2 = nn.Linear(256, 2 * D)
+        self.fc2 = nn.Linear(256, UNION_K * 2 * D)
 
     def forward(self, e_raw, e_pos, e_delta):
         return self.fc2(F.gelu(self.ln(self.fc1(torch.cat([e_raw, e_pos, e_delta], dim=-1)))))
 
 
 def boxes_from_raw(raw64):
-    """(N,64) raw -> (lo, hi) with hi = lo + softplus(raw_size) (spec §3.1)."""
-    lo, size = raw64[:, :D], raw64[:, D:]
+    """(N, K*2D) raw -> (lo, hi) each (N, K, D) with hi = lo + softplus(size)."""
+    r = raw64.reshape(raw64.shape[0], UNION_K, 2 * D)
+    lo, size = r[..., :D], r[..., D:]
     return lo, lo + F.softplus(size)
 
 
@@ -113,9 +123,9 @@ class FullPolarAdapter(nn.Module):
             return lo, hi, base64
         delta64 = self.npsi(e_raw, e_pos, e_raw - e_pos)
         delta64 = PSI_SHIFT_CAP * torch.tanh(delta64)  # bounded shift operator
-        lo, size = base64[:, :D] + neg_flag * delta64[:, :D], base64[:, D:] + neg_flag * delta64[:, D:]
-        raw = torch.cat([lo, size], dim=-1)
-        return lo, lo + F.softplus(size), raw
+        raw = base64 + neg_flag * delta64  # (N, K*2D); layout [lo|size] per K block
+        lo, hi = boxes_from_raw(raw)
+        return lo, hi, raw
 
 
 class BareRawAdapter(nn.Module):
@@ -181,6 +191,34 @@ def soft_pair_stats(lo_a, hi_a, lo_b, hi_b, beta, tau):
     log_p = log_vol_i - log_vol_a
     log_ov = log_vol_i - torch.minimum(log_vol_a, log_vol_b)
     return log_p, log_ov
+
+
+def soft_union_containment(lo_c, hi_c, lo_p, hi_p, beta, tau):
+    """log P(child in union(parent)) = logaddexp_k logP(child in parent_k).
+
+    child/parent boxes: (N, K, D). Union-of-boxes containment is an OR over
+    the parent's boxes: a point is inside the union iff inside some box, and
+    the smooth-OR keeps gradients flowing to every box that is close.
+    """
+    lps = []
+    for k in range(UNION_K):
+        lp, _ = soft_pair_stats(lo_c[:, k], hi_c[:, k], lo_p[:, k], hi_p[:, k], beta, tau)
+        lps.append(lp)
+    return torch.logsumexp(torch.stack(lps, dim=0), dim=0)
+
+
+def soft_union_overlap_max(lo_a, hi_a, lo_b, hi_b, beta, tau):
+    """Smooth max over ALL cross pairs (k1, k2) of overlap(a_k1, b_k2).
+
+    Unions are disjoint iff every pairwise overlap is ~0, so the max is the
+    pressure point: pushing the soft max below eps pushes every pair below it.
+    """
+    ovs = []
+    for k1 in range(UNION_K):
+        for k2 in range(UNION_K):
+            _, lov = soft_pair_stats(lo_a[:, k1], hi_a[:, k1], lo_b[:, k2], hi_b[:, k2], beta, tau)
+            ovs.append(lov)
+    return torch.logsumexp(torch.stack(ovs, dim=0), dim=0)
 
 
 # ---------------------------------------------------------------- data wiring
@@ -295,15 +333,13 @@ def train_arm(arm_name, tensors, device, epochs=EPOCHS):
         else:
             lo_all, hi_all = model(emb_tax)
 
-        def pair_box(i):
-            return lo_all[i], hi_all[i]
-
+        inc_i = [i for i, _ in inc]
+        inc_j = [j for _, j in inc]
+        ant_i = [i for i, _ in ant]
+        ant_j = [j for _, j in ant]
         if inc:
-            ca = torch.stack([pair_box(i)[0] for i, _ in inc])
-            cb = torch.stack([pair_box(i)[1] for i, _ in inc])
-            pa = torch.stack([pair_box(j)[0] for _, j in inc])
-            pb = torch.stack([pair_box(j)[1] for _, j in inc])
-            log_p, _ = soft_pair_stats(ca, cb, pa, pb, beta, tau)
+            log_p = soft_union_containment(lo_all[inc_i], hi_all[inc_i],
+                                           lo_all[inc_j], hi_all[inc_j], beta, tau)
             # clamp: smoothing can push the ratio slightly >1, and degenerate boxes
             # can push it to ~0 (-log(eps) would explode)
             p_c = torch.exp(log_p).clamp(1e-12, 1.0)
@@ -311,9 +347,8 @@ def train_arm(arm_name, tensors, device, epochs=EPOCHS):
         else:
             l_inc = torch.tensor(0.0, device=device)
         if ant:
-            aa_lo = torch.stack([pair_box(i)[0] for i, _ in ant]); aa_hi = torch.stack([pair_box(i)[1] for i, _ in ant])
-            ab_lo = torch.stack([pair_box(j)[0] for _, j in ant]); ab_hi = torch.stack([pair_box(j)[1] for _, j in ant])
-            _, log_ov = soft_pair_stats(aa_lo, aa_hi, ab_lo, ab_hi, beta, tau)
+            log_ov = soft_union_overlap_max(lo_all[ant_i], hi_all[ant_i],
+                                            lo_all[ant_j], hi_all[ant_j], beta, tau)
             ov = torch.exp(log_ov).clamp(0.0, 1.0)
             l_ant = ANT_W * F.relu(ov - ANT_EPS).mean()  # hinge: pressure until o <= eps
         else:
@@ -334,9 +369,9 @@ def train_arm(arm_name, tensors, device, epochs=EPOCHS):
             lo_s, hi_s = model(emb_zn[zn_said])
             lo_m, hi_m = model(emb_zn[zn_meant])
             lo_h, hi_h = model(emb_zn[zn_heard])
-        log_p_sm, _ = soft_pair_stats(lo_s, hi_s, lo_m, hi_m, beta, tau)
-        _, log_ov_sh = soft_pair_stats(lo_s, hi_s, lo_h, hi_h, beta, tau)
-        _, log_ov_mh = soft_pair_stats(lo_m, hi_m, lo_h, hi_h, beta, tau)
+        log_p_sm = soft_union_containment(lo_s, hi_s, lo_m, hi_m, beta, tau)
+        log_ov_sh = soft_union_overlap_max(lo_s, hi_s, lo_h, hi_h, beta, tau)
+        log_ov_mh = soft_union_overlap_max(lo_m, hi_m, lo_h, hi_h, beta, tau)
         l_zn = (-torch.log(torch.exp(log_p_sm).clamp(1e-12, 1.0))).mean() \
             + (-torch.log(1.0 - torch.exp(log_ov_sh).clamp(1e-12, 0.999))).mean() \
             + (-torch.log(1.0 - torch.exp(log_ov_mh).clamp(1e-12, 0.999))).mean()
@@ -351,7 +386,7 @@ def train_arm(arm_name, tensors, device, epochs=EPOCHS):
         else:
             lo_o, hi_o = model(emb_pr[pr_orig])
             lo_p, hi_p = model(emb_pr[pr_pert])
-        log_p_pr, _ = soft_pair_stats(lo_p, hi_p, lo_o, hi_o, beta, tau)
+        log_p_pr = soft_union_containment(lo_p, hi_p, lo_o, hi_o, beta, tau)
         p_pr = torch.exp(log_p_pr).clamp(0.0, 1.0)
         # hold: keep P(pert|orig) >= margin ; flip: keep P <= 1 - margin
         l_pr = (torch.where(pr_flip > 0.5,
@@ -380,14 +415,15 @@ def train_arm(arm_name, tensors, device, epochs=EPOCHS):
 # ------------------------------------------------- hard-box evaluation helpers
 
 def hard_boxes_from_model(model, tensors, split_name, arm="full_polar"):
-    """Inductive forward pass -> python hard boxes [(lo,hi)] per text (never lookup)."""
+    """Inductive forward pass -> per-text list of K hard boxes [(lo,hi)] x K."""
     tax = tensors.tax_emb[split_name]
     with torch.no_grad():
         if arm == "full_polar":
             lo, hi, _ = model(tax["emb"])
         else:
             lo, hi = model(tax["emb"])
-    return [(lo[i].tolist(), hi[i].tolist()) for i in range(lo.shape[0])]
+    return [[(lo[i, k].tolist(), hi[i, k].tolist()) for k in range(UNION_K)]
+            for i in range(lo.shape[0])]
 
 
 def hard_pair_stats(lo_a, hi_a, lo_b, hi_b):
@@ -397,8 +433,25 @@ def hard_pair_stats(lo_a, hi_a, lo_b, hi_b):
     return bs.containment(a, b), bs.overlap_frac(a, b)
 
 
+def hard_union_containment(child_boxes, parent_boxes):
+    """Judge: child union contained in parent union = max over cross pairs."""
+    return max(hard_pair_stats(c[0], c[1], p[0], p[1])[0]
+               for c in child_boxes for p in parent_boxes)
+
+
+def hard_union_overlap_max(a_boxes, b_boxes):
+    """Judge: overlap of two unions = max over ALL cross pairs (disjoint iff ~0)."""
+    return max(hard_pair_stats(a[0], a[1], b[0], b[1])[1]
+               for a in a_boxes for b in b_boxes)
+
+
 def box_abstains(lo, hi):
     return min(h - l for l, h in zip(lo, hi)) <= bs.EPS_SIDE
+
+
+def union_abstains(boxes):
+    """A text's union abstains only if EVERY box is degenerate (no information)."""
+    return all(box_abstains(b[0], b[1]) for b in boxes)
 
 
 if __name__ == "__main__":

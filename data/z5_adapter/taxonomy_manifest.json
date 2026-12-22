@@ -8,14 +8,14 @@
     },
     "cal": {
       "path": "taxonomy_cal.jsonl",
-      "n_rows": 30,
-      "sha256": "ba9f17354cd373c087b6a26d233df304cf141f089f4f3031326f34c83d796d3e"
+      "n_rows": 50,
+      "sha256": "ee684f092b7813d0ac09fce73df60164e75529433400391a9f60b2670722ddc6"
     },
     "blind": {
       "path": "taxonomy_blind.jsonl",
       "n_rows": 20,
-      "sha256": "af17c6d8ee2663dcc410ae09c4d21ac7b5dd1a62b8493550318067e596acf44d"
+      "sha256": "71e637015173ee877a9b6b44fe840e65ce36350e63a9a8c665fa16c9bf9ae44f"
     }
   },
-  "provenance": "blind_v1 (cloud/fabric/spice, 15 rows) consumed once 2026-12-21 (taxonomy 12/15=0.800 below 0.85 gate; zeroneg blind 1.0/1.0) and retired verbatim into the calibration pool; blind_v2 (gemstone/insect/beverage/utensil) minted fresh and disjoint from all prior words"
+  "provenance": "blind_v1 (cloud/fabric/spice, 15 rows) consumed once 2026-12-21 (taxonomy 12/15=0.800 below 0.85 gate; zeroneg blind 1.0/1.0) and retired verbatim into the calibration pool; blind_v2 (gemstone/insect/beverage/utensil, 20 rows) consumed once 2026-12-21 (taxonomy 16/20=0.800; zeroneg 1.0/1.0) and retired verbatim into the calibration pool 2026-12-22 under the union-v3 protocol change (multi-box union architecture, dev-validated: cal misses 5 -> 3, inclusions clean); blind_v3 (reptile/watercraft/vegetable/footwear, 20 rows) minted fresh 2026-12-22, difficulty-matched to v2, disjoint from all prior words. Blind v1+v2 rows were never trained on \u2014 calibration-tuning only."
 }

@@ -79,13 +79,33 @@ RETIRED_BLIND_V1_CONCEPTS = {
     "extras": [("cumulus", "cloud"), ("denim", "textile"), ("cumin", "seasoning"), ("nimbus", "cloud")],
     "antonyms": [("fragrant", "fetid"), ("placid", "turbulent"), ("abundant", "scarce")],
 }
-BLIND_CONCEPTS = {
+# Blind v2 (gemstone/insect/beverage/utensil) was CONSUMED 2026-12-21: taxonomy
+# 16/20 = 0.800 (below the 0.85 gate), ZeroNeg blind 1.0/1.0. Retired verbatim
+# into the calibration pool 2026-12-22 (never trained on) before blind_v3 was
+# minted under the union-v3 protocol change (architecture: multi-box unions,
+# dev-validated first — cal misses 5 -> 3 with inclusions clean). Consuming the
+# same rows a second time would be split-fishing; retirement + fresh mint is
+# the sanctioned protocol (same as v1).
+RETIRED_BLIND_V2_CONCEPTS = {
     "chains": {"gemstone": ["amethyst", "onyx", "jade"],
                "insect": ["ladybug", "moth", "cricket", "hornet"],
                "beverage": ["cider", "mead", "kombucha"],
                "utensil": ["ladle", "spatula", "whisk"]},
     "extras": [("cider", "drink"), ("mead", "drink"), ("hornet", "stinger"), ("whisk", "gadget")],
     "antonyms": [("nocturnal", "diurnal"), ("barren", "fertile"), ("sour", "sweet")],
+}
+# Blind v3 (reptile/watercraft/vegetable/footwear) minted 2026-12-22 under the
+# union-v3 protocol change. Difficulty-matched to v2: same structure (4 chains
+# 3+4+3+3, 4 cross-parent extras, 3 gradable-adjective antonyms of the same
+# near-neighbor style that defines the measured difficulty), every word fresh
+# and disjoint from all words ever used in any split.
+BLIND_CONCEPTS = {
+    "chains": {"reptile": ["gecko", "iguana", "cobra", "chameleon"],
+               "watercraft": ["canoe", "ferry", "kayak"],
+               "vegetable": ["zucchini", "radish", "spinach"],
+               "footwear": ["sneaker", "sandal", "clog"]},
+    "extras": [("canoe", "boat"), ("kayak", "boat"), ("chameleon", "pet"), ("sneaker", "shoe")],
+    "antonyms": [("transparent", "opaque"), ("genuine", "counterfeit"), ("humble", "arrogant")],
 }
 
 
@@ -141,9 +161,9 @@ def build_taxonomy_splits():
     for a, b in ANTONYM_PAIRS:
         add_antonym("train", a, b)
 
-    # cal: original cal concepts + blind-v1 rows retired to calibration (disclosed);
-    # blind: fresh v2 concepts, disjoint from every word ever used in any other split.
-    for split, specs in (("cal", (CAL_CONCEPTS, RETIRED_BLIND_V1_CONCEPTS)),
+    # cal: original cal concepts + blind-v1/v2 rows retired to calibration (disclosed);
+    # blind: fresh v3 concepts, disjoint from every word ever used in any other split.
+    for split, specs in (("cal", (CAL_CONCEPTS, RETIRED_BLIND_V1_CONCEPTS, RETIRED_BLIND_V2_CONCEPTS)),
                          ("blind", (BLIND_CONCEPTS,))):
         for spec in specs:
             for parent, children in spec["chains"].items():
@@ -197,7 +217,14 @@ def write_taxonomy_files(splits, out_dir=None):
                 "provenance": "blind_v1 (cloud/fabric/spice, 15 rows) consumed once 2026-12-21 "
                               "(taxonomy 12/15=0.800 below 0.85 gate; zeroneg blind 1.0/1.0) and "
                               "retired verbatim into the calibration pool; blind_v2 (gemstone/"
-                              "insect/beverage/utensil) minted fresh and disjoint from all prior words"}
+                              "insect/beverage/utensil, 20 rows) consumed once 2026-12-21 "
+                              "(taxonomy 16/20=0.800; zeroneg 1.0/1.0) and retired verbatim into "
+                              "the calibration pool 2026-12-22 under the union-v3 protocol change "
+                              "(multi-box union architecture, dev-validated: cal misses 5 -> 3, "
+                              "inclusions clean); blind_v3 (reptile/watercraft/vegetable/footwear, "
+                              "20 rows) minted fresh 2026-12-22, difficulty-matched to v2, "
+                              "disjoint from all prior words. Blind v1+v2 rows were never trained "
+                              "on — calibration-tuning only."}
     for name, rows in splits.items():
         path = out / f"taxonomy_{name}.jsonl"
         path.write_text("".join(json.dumps(r) + "\n" for r in rows))
