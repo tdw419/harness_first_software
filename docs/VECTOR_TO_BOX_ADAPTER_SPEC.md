@@ -1,7 +1,19 @@
 # Vector → Box Adapter — Z5 Architecture & Verification Spec
 
 - **Date:** 2026-12-19
-- **Status:** SPEC ONLY — Pre-Z5 Contract (docs-only; gated on Z3 canonical `box_query.wgsl` Vulkan/CPU-abort host runner — **Z3 LANDED `852aadd` 2026-12-20, adjudicated CLEARED**). **Z4 is DECOUPLED:** Z4 (compiler front-end A/B on spatial memos) is Domain B adjacency and runs PARALLEL to Z5, not as a blocker — §7.1's "Z4 landed" prerequisite is satisfied by parallel-lane execution, not sequencing.
+- **Status:** SPEC ONLY — Pre-Z5 Contract (docs-only; gated on Z3 canonical `box_query.wgsl` Vulkan/CPU-abort host runner — **Z3 LANDED `852aadd` 2026-12-20, adjudicated CLEARED**). **Z4 is DECOUPLED:** Z4 (compiler front-end A/B on spatial memos) is Domain B adjacency and runs PARALLEL to Z5, not as a blocker — §7.1's "Z4 landed" prerequisite is satisfied by parallel-lane execution, not sequencing. **Z5 LANDED under the §0 Scope Amendment (Option C, 2026-12-22) — Domain A scoped to ZeroNeg inductive polarity separation.**
+
+---
+
+## 0. Scope Amendment (2026-12-22, operator GO — Option C)
+
+**Domain A is scoped to ZeroNeg inductive polarity separation** (Arm B `flag_only` promoted; Arm C `full_polar` retired after three independent collapses — latest mean_P = 0.0). The taxonomy/antonym axis of the Vector → Box Adapter is **CLOSED as a measured frozen-embedder boundary**, not an open work item:
+
+- Commit `c138415` (union-v3, K=2, D=32 kept): the landing run failed joint calibration **pre-blind** — no `tau_contain` satisfies taxonomy FPR ≤ 0.05 AND ZeroNeg TPR ≥ 0.85 simultaneously. `sour/sweet` containment = **0.89** (near-identical in frozen nomic space; any faithful box representation must contain itself). Boundary measured on BOTH axes: overlap (blind v2, 0.800) and containment (blind v3 retired rows surfaced in cal; `mead⊂drink` c=0.006, `hornet⊂stinger` c=0.006 — note `hornet ⊂ stinger` is a **HAS-A meronym mislabeled as an IS-A inclusion** in the corpus authoring; receipted as a corpus bug, NOT fished out of the eval).
+- The taxonomy blind split (`blind_v3`, reptile/watercraft/vegetable/footwear) **remains VIRGIN — never consumed**, reserved for any future B3 run (embedder fine-tune / antonym-lexicon sidecar under the Witness/Lexicon layer: lexical facts like `antonym(sour, sweet)` and `is_a(mead, drink)` belong in a swappable symbolic witness, not squeezed out of frozen distributional embeddings).
+- ZeroNeg blind evidence: **1.0/1.0 (n=13) in two independent consumptions** (blind v1 and blind v2 landings), archived verbatim in `data/z5_adapter/blind_eval_v1_consumed.json` / `blind_eval_v2_consumed.json`. No new consumption under Option C.
+
+**§7 checklist under this scope:** items 1, 3, 4, 5, 6 apply unchanged (item 3's "Arm C strictly outperforms" clause is superseded by the measured ablation — Arm B promoted on ZN separation; Arm C's degenerate attractor is the recorded negative result). Item 2 (taxonomy blind gate) is **CLOSED by scope** with the measured boundary above; it re-opens only under a future B3 GO, which would consume `blind_v3` exactly once.
 - **Target Rung:** **Z5** (`docs/2026-12-19-building-a-geometric-reasoner-from-scratch-with-zeroneg.md:389`)
 - **Companions:**
   - `docs/2026-12-19-building-a-geometric-reasoner-from-scratch-with-zeroneg.md`

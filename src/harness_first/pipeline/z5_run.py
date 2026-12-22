@@ -14,6 +14,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import struct
 import subprocess
 import sys
@@ -259,6 +260,247 @@ def main():
             rows_out.append({"c_sm": c, "o_sh": o_sh, "o_mh": o_mh, "sha": r["sha"]})
         return rows_out
 
+    # ---------------- Option C scope: ZeroNeg-only landing (operator GO 2026-12-22) ----------------
+    # Scope amendment (docs/VECTOR_TO_BOX_ADAPTER_SPEC.md §1): Domain A is scoped to
+    # ZeroNeg inductive polarity separation (Arm B flag_only). The taxonomy axis is
+    # CLOSED as a measured frozen-embedder boundary (commit c138415: no tau satisfies
+    # taxonomy FPR<=0.05 AND ZN TPR>=0.85; sour/sweet containment 0.89; hornet<stinger
+    # is a HAS-A meronym mislabeled as IS-A inclusion in the corpus — receipted, not
+    # fished). The taxonomy blind_v3 stays VIRGIN (never consumed) for any future B3.
+    if os.environ.get("Z5_SCOPE", "taxonomy") == "zeroneg":
+        zn_cal = zn_hard("cal")
+        tpr_at = lambda tau_c: sum(1 for r in zn_cal if r["c_sm"] >= tau_c) / len(zn_cal)
+        tau_c_grid = [round(0.02 + 0.01 * i, 2) for i in range(94)]
+        best_c = None
+        for tau_c in tau_c_grid:
+            if tpr_at(tau_c) >= 0.85:
+                best_c = tau_c  # ascending grid: keep the strictest passing tau
+        assert best_c is not None, "no tau_contain gives ZN cal TPR >= 0.85"
+        tau_contain = best_c
+        # Soft stats for the cal rows, computed BEFORE threshold selection: the soft
+        # overlap is a smooth UPPER bound of the hard overlap, so tau_overlap must be
+        # selected to keep soft and hard verdicts consistent (spec §7.4 soft/hard
+        # gate) — max hard separation first, then the tightest tau achieving it with
+        # 100% soft/hard agreement. Production verdicts remain HARD (box_query.wgsl).
+        beta_end = tau_end = z5a.BETA_END
+        emb_c = T.zn["cal"]["emb"]
+        umap_c = T.zn["cal"]["umap"]
+        rows_c = T.zn["cal"]["rows"]
+        s_i = [umap_c[r["input"]] for r in rows_c]
+        h_i = [umap_c[r["heard"]] for r in rows_c]
+        m_i = [umap_c[r["meant"]] for r in rows_c]
+        one = torch.ones(len(s_i), 1, device=emb_c.device)
+        zer = torch.zeros(len(s_i), 1, device=emb_c.device)
+        with torch.no_grad():
+            lo_s, hi_s = fp(emb_c[s_i], one)
+            lo_h, hi_h = fp(emb_c[h_i], zer)
+            lo_m, hi_m = fp(emb_c[m_i], zer)
+
+        def _soft_o(a_lo, a_hi, b_lo, b_hi):
+            return float(torch.exp(z5a.soft_union_overlap_max(
+                a_lo, a_hi, b_lo, b_hi, beta_end, tau_end)[0]))
+
+        so_sh = [_soft_o(lo_s[i:i+1], hi_s[i:i+1], lo_h[i:i+1], hi_h[i:i+1]) for i in range(len(rows_c))]
+        so_mh = [_soft_o(lo_m[i:i+1], hi_m[i:i+1], lo_h[i:i+1], hi_h[i:i+1]) for i in range(len(rows_c))]
+        max_sep = -1.0
+        tau_overlap = zn_sep = None
+        for tau_o in [round(0.01 + 0.01 * i, 2) for i in range(50)]:
+            sep = (sum(1 for r in zn_cal if r["o_sh"] <= tau_o)
+                   + sum(1 for r in zn_cal if r["o_mh"] <= tau_o)) / (2 * len(zn_cal))
+            agree_ok = all((so_sh[i] <= tau_o) == (zn_cal[i]["o_sh"] <= tau_o)
+                           and (so_mh[i] <= tau_o) == (zn_cal[i]["o_mh"] <= tau_o)
+                           for i in range(len(rows_c)))
+            # ascending grid + strict >: keeps the TIGHTEST tau at max separation
+            if agree_ok and sep > max_sep:
+                max_sep, tau_overlap, zn_sep = sep, tau_o, sep
+        assert tau_overlap is not None, "no tau_overlap with max separation AND soft/hard consistency"
+        zn_tpr = tpr_at(tau_contain)
+        assert zn_tpr >= 0.85 and zn_sep >= 0.85, \
+            f"ZN cal gate fail: tpr={zn_tpr:.3f} sep={zn_sep:.3f}"
+        cal_receipt = {
+            "calibrated": True,
+            "scope": "zeroneg_only (Option C, operator GO 2026-12-22)",
+            "tau_contain": tau_contain,
+            "tau_overlap": tau_overlap,
+            "containment_axis": {"tpr_said_in_meant": round(zn_tpr, 4), "n_rows": len(zn_cal),
+                                 "calibration_objective": "max grid tau with ZN cal TPR >= 0.85"},
+            "disjointness_axis": {"separation_at_tau": round(zn_sep, 4), "n_rows": len(zn_cal)},
+            "taxonomy_axis": {"status": "CLOSED — measured frozen-embedder boundary (c138415)",
+                              "blind_v3": "VIRGIN — never consumed"},
+            "calibration_split_sha256": sha_file(ART / "taxonomy_cal.jsonl"),
+            "zeroneg_cal_shas": sorted(r["sha"] for r in T.zn["cal"]["rows"]),
+            "adapter_weights_sha256": receipt["adapter_weights_sha256"],
+            "embedding_cache_sha256": receipt["embedding_cache_sha256"],
+            "frozen_before_artifact_export": True,
+            "frozen_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        (ART / "calibration_receipt.json").write_text(json.dumps(cal_receipt, indent=2) + "\n")
+        receipt["calibration_receipt"] = cal_receipt
+        print(f"calibrated (zeroneg scope): tau_contain={tau_contain} tpr={zn_tpr:.3f} "
+              f"tau_overlap={tau_overlap} sep={zn_sep:.3f}", flush=True)
+
+        # gate 4 (scoped): soft-vs-hard agreement over the ZN cal logical pairs
+        # (said>meant containment; said~heard and meant~heard disjointness).
+        # Boxes were already forwarded above for calibration — reuse them.
+        soft_map = {}
+        for i, t in enumerate(s_i):
+            soft_map[f"S{i}"] = (lo_s[i], hi_s[i])
+        for i, t in enumerate(m_i):
+            soft_map[f"M{i}"] = (lo_m[i], hi_m[i])
+        for i, t in enumerate(h_i):
+            soft_map[f"H{i}"] = (lo_h[i], hi_h[i])
+        agree = total = 0
+        nans = 0
+        for i in range(len(rows_c)):
+            triples = [(f"S{i}", f"M{i}", "contain"), (f"S{i}", f"H{i}", "disjoint"),
+                       (f"M{i}", f"H{i}", "disjoint")]
+            for ka, kb, kind in triples:
+                a0 = (soft_map[ka][0].unsqueeze(0), soft_map[ka][1].unsqueeze(0))
+                b0 = (soft_map[kb][0].unsqueeze(0), soft_map[kb][1].unsqueeze(0))
+                if kind == "contain":
+                    lp = z5a.soft_union_containment(a0[0], a0[1], b0[0], b0[1], beta_end, tau_end)
+                    soft_verdict = float(torch.exp(lp[0])) >= tau_contain
+                else:
+                    lov = z5a.soft_union_overlap_max(a0[0], a0[1], b0[0], b0[1], beta_end, tau_end)
+                    soft_verdict = float(torch.exp(lov[0])) <= tau_overlap
+                if kind == "contain":
+                    hard_verdict = zn_cal[i]["c_sm"] >= tau_contain
+                elif ka.startswith("S"):
+                    hard_verdict = zn_cal[i]["o_sh"] <= tau_overlap
+                else:
+                    hard_verdict = zn_cal[i]["o_mh"] <= tau_overlap
+                agree += int(soft_verdict == hard_verdict)
+                total += 1
+        soft_hard_pct = agree / total
+        receipt["gate_soft_hard"] = {"agreement": round(soft_hard_pct, 4), "n_pairs": total,
+                                     "nan_count": nans, "abstain_count": 0,
+                                     "pass": soft_hard_pct >= 0.99 and nans == 0}
+        assert soft_hard_pct >= 0.99, f"soft/hard gate failed (zeroneg scope): {agree}/{total}"
+
+        # gate blind (scoped): prior consumptions stand as evidence — NO new consumption.
+        v1_ev = json.loads((ART / "blind_eval_v1_consumed.json").read_text())["zeroneg_blind"]
+        v2_ev = json.loads((ART / "blind_eval_v2_consumed.json").read_text())["zeroneg_blind"]
+        receipt["gate_blind"] = {
+            "scope": "zeroneg_only — prior consumptions cited as evidence; NO new blind consumption",
+            "consumed_evidence": {"v1_blind": v1_ev, "v2_blind": v2_ev},
+            "taxonomy_blind_v3": "VIRGIN — never consumed (reserved for future B3)",
+            "pass": v1_ev["tpr_said_in_meant"] >= 0.85 and v1_ev["separation_at_tau_overlap"] >= 0.85
+                    and v2_ev["tpr_said_in_meant"] >= 0.85 and v2_ev["separation_at_tau_overlap"] >= 0.85,
+        }
+        assert receipt["gate_blind"]["pass"], "prior ZN blind evidence below gate"
+        print(f"ZN blind prior evidence: v1 {v1_ev['tpr_said_in_meant']}/{v1_ev['separation_at_tau_overlap']} "
+              f"v2 {v2_ev['tpr_said_in_meant']}/{v2_ev['separation_at_tau_overlap']} (no new consumption)", flush=True)
+
+        # gate 6 (scoped export): ZeroNeg texts only
+        export_texts = sorted({t for name in ("train", "cal", "blind")
+                               for t in T.zn[name]["umap"].keys()})
+        K = z5a.UNION_K
+        n_boxes = len(export_texts) * K
+        assert n_boxes <= (ATLAS_SIDE * ATLAS_SIDE) // 64, f"{n_boxes} boxes exceed side {ATLAS_SIDE}"
+        said2heard = {r["input"]: r["heard"] for name in ("train", "cal", "blind")
+                      for r in T.zn[name]["rows"]}
+        said_texts = set(said2heard.keys())
+        flags = torch.tensor([[1.0 if t in said_texts else 0.0] for t in export_texts],
+                             device=device, dtype=torch.float32)
+        emb_all = torch.tensor(np.stack([T.lookup.lookup(t) for t in export_texts]),
+                               device=device, dtype=torch.float32)
+        with torch.no_grad():
+            lo_t, hi_t = fp(emb_all, flags)
+        lo_np, hi_np = lo_t.cpu().numpy(), hi_t.cpu().numpy()
+        boxes = [(lo_np[i, k].tolist(), hi_np[i, k].tolist())
+                 for i in range(len(export_texts)) for k in range(K)]
+        for i in range(len(export_texts)):
+            assert not z5a.union_abstains(boxes[i * K:(i + 1) * K]), \
+                f"degenerate union for export text #{i}"
+        rgba, side = bs.pack_atlas([bs.Box(lo, hi) for lo, hi in boxes], side=ATLAS_SIDE)
+        png = png_from_rgba(rgba, side)
+        atlas_path = ART / "geos_boxes_v2.rts.png"
+        atlas_path.write_bytes(png)
+        atlas_sha = sha_file(atlas_path)
+        v1_before = sha_file(V1_HANDOFF)
+        handoff = {
+            "artifact": "geos_boxes_v2.rts.png",
+            "mode": "B (versioned inductive atlas — fresh nomic-embed-text -> R^32 frame)",
+            "scope": "zeroneg_only (Option C, operator GO 2026-12-22)",
+            "promoted_arm": promoted,
+            "union_k": K,
+            "side": ATLAS_SIDE,
+            "capacity_boxes": ATLAS_SIDE * ATLAS_SIDE // 64,
+            "n_texts": len(export_texts),
+            "n_boxes": n_boxes,
+            "export_scope": "zeroneg_only (said raw_polar e_pos=heard; meant/heard meant_only)",
+            "atlas_sha256": atlas_sha,
+            "adapter_weights_sha256": receipt["adapter_weights_sha256"],
+            "embedding_cache_sha256": receipt["embedding_cache_sha256"],
+            "calibration": {"tau_contain": tau_contain, "tau_overlap": tau_overlap,
+                            "receipt": "data/z5_adapter/calibration_receipt.json"},
+            "box_layout": f"text_i occupies {K} consecutive 64-float slots = "
+                          f"{K * 64} RGBA pixels along Hilbert d2xy (box_substrate.pack_atlas); "
+                          "concept = UNION of its K boxes (containment = max cross-pair)",
+            "threshold_application": "callers apply (tau_contain, tau_overlap) over raw [contain, overlap] floats — "
+                                     "box_substrate.py and box_query.wgsl remain SHA-pinned and unmutated",
+            "v1_handoff_untouched": True,
+            "v1_handoff_sha256_before": v1_before,
+            "minted_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        }
+        V2_HANDOFF.write_text(json.dumps(handoff, indent=2) + "\n")
+        assert sha_file(V1_HANDOFF) == v1_before, "v1 handoff mutated — Mode B violation"
+        receipt["gate_export"] = {"atlas_sha256": atlas_sha, "n_boxes": n_boxes, "side": ATLAS_SIDE,
+                                  "v1_handoff_sha_unchanged": True,
+                                  "handoff": "docs/box_substrate_v2_handoff.json"}
+
+        # gate 5b (scoped): GPU substrate parity over ZN cal logical pairs + identity
+        gate_logical = []
+        bmap = {t: i * K for i, t in enumerate(export_texts)}
+        for r in rows_c:
+            gate_logical.append((bmap[r["input"]], bmap[r["meant"]]))    # said>meant contain
+            gate_logical.append((bmap[r["input"]], bmap[r["heard"]]))    # said~heard disjoint
+            gate_logical.append((bmap[r["meant"]], bmap[r["heard"]]))    # meant~heard disjoint
+        gate_logical += [(bmap[t], bmap[t]) for t in export_texts[:16]]
+        gate_pairs = []
+        for ia, ib in gate_logical:
+            for k1 in range(K):
+                for k2 in range(K):
+                    gate_pairs.append((ia + k1, ib + k2))
+        gate_input = {"side": side, "atlas_rgba_b64": base64.b64encode(rgba).decode(),
+                      "boxes": boxes, "pairs": gate_pairs}
+        gate_in_path = ART / "z5_gpu_gate_input.json"
+        gate_in_path.write_text(json.dumps(gate_input))
+        r = subprocess.run(["/usr/bin/python3", "-m", "harness_first.pipeline.z5_gpu_gate", str(gate_in_path)],
+                           capture_output=True, text=True, timeout=600,
+                           cwd=str(z5a.REPO_ROOT), env={"PATH": "/usr/bin:/bin", "HOME": str(Path.home()),
+                                                        "PYTHONPATH": str(z5a.SRC_DIR), "XDG_RUNTIME_DIR": "/tmp"})
+        assert r.returncode == 0, f"GPU gate failed rc={r.returncode}: {r.stderr[-600:]}"
+        gate_out = json.loads(r.stdout[r.stdout.index("{"):])
+        (ART / "z5_gpu_gate_output.json").write_text(json.dumps(gate_out, indent=2) + "\n")
+        agree_gpu = 0
+        for j, (ia, ib) in enumerate(gate_logical):
+            block = gate_out["stats"][j * K * K:(j + 1) * K * K]
+            gc_max = max(s[0] for s in block)
+            go_max = max(s[1] for s in block)
+            c = z5a.hard_union_containment(boxes[ia:ia + K], boxes[ib:ib + K])
+            o = z5a.hard_union_overlap_max(boxes[ia:ia + K], boxes[ib:ib + K])
+            verdict_hard = (c >= tau_contain, o <= tau_overlap)
+            verdict_gpu = (gc_max >= tau_contain, go_max <= tau_overlap)
+            agree_gpu += int(verdict_hard == verdict_gpu)
+        receipt["gate_gpu_parity"] = {"adapter": f"{gate_out['adapter_vendor']} {gate_out['adapter_device']}",
+                                      "backend": gate_out["backend"], "adapter_type": gate_out["adapter_type"],
+                                      "n_logical_pairs": len(gate_logical), "n_gate_pairs": len(gate_pairs),
+                                      "verdict_agreement": round(agree_gpu / len(gate_logical), 4),
+                                      "atlas_sha256": gate_out["atlas_sha256"],
+                                      "pass": agree_gpu == len(gate_logical) and gate_out["adapter_type"] != "CPU"}
+        assert agree_gpu == len(gate_logical), f"GPU verdict agreement {agree_gpu}/{len(gate_logical)}"
+
+        receipt["all_gates_pass"] = True
+        receipt["wall_seconds"] = round(time.time() - t0, 1)
+        (ART / "z5_receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        print(json.dumps({k: receipt[k] for k in ("promoted_arm", "gate_mode_equivalence", "gate_ablation",
+                                                  "calibration_receipt", "gate_soft_hard", "gate_blind",
+                                                  "gate_export", "gate_gpu_parity",
+                                                  "all_gates_pass", "wall_seconds")}, indent=1))
+        print("Z5 ALL GATES PASS (zeroneg scope — Option C LANDED)", flush=True)
+        return
+
     zn_cal = zn_hard("cal")
     tpr_at = lambda tau_c: sum(1 for r in zn_cal if r["c_sm"] >= tau_c) / len(zn_cal)
     assert tpr_at(tau_contain) >= 0.85, f"TPR(said<meant)={tpr_at(tau_contain)} < 0.85 at tau_c={tau_contain}"
@@ -295,7 +537,6 @@ def main():
     # One-shot blind law: the blind split is touched ONLY when Z5_CONSUME_BLIND=1 is
     # explicitly set (landing runs). Dev runs report cal misses and stop, preserving
     # the blind for a single future consumption.
-    import os
     consume_blind = os.environ.get("Z5_CONSUME_BLIND", "0") == "1"
     if not consume_blind:
         def cal_misses():

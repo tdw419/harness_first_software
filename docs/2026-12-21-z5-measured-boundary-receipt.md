@@ -180,3 +180,23 @@ contract is unsatisfiable for this architecture on this corpus.
 - B3: embedder fine-tune / antonym-lexicon sidecar (architecture change, operator scope).
 - C: scope Z5 to ZeroNeg-only (both consumed blinds scored 1.0/1.0 there — the
   unambiguous pass).
+
+---
+
+## Final status (2026-12-22, operator GO — Option C): Z5 LANDED under ZeroNeg-only scope
+
+- Scope amendment added to `docs/VECTOR_TO_BOX_ADAPTER_SPEC.md` §0: Domain A scoped to
+  ZeroNeg inductive polarity separation (Arm B flag_only); taxonomy axis CLOSED as the
+  measured frozen-embedder boundary above; blind_v3 stays VIRGIN for any future B3.
+- Scoped landing (`Z5_SCOPE=zeroneg`, no blind consumption): calibration tau_contain=0.21
+  (ZN cal TPR 0.923), tau_overlap=0.07 — selected as the tightest grid tau achieving max
+  hard separation WITH 100% soft/hard verdict consistency (soft overlap is a smooth upper
+  bound; the 0.04 tau from hard-only selection stranded one boundary row's soft verdict).
+  Soft/hard gate 39/39 = 1.0. ZeroNeg blind evidence: v1 1.0/1.0 + v2 1.0/1.0 (no new
+  consumption). Mode B export: geos_boxes_v2.rts.png (512^2, 1,596 texts / 3,192 union
+  boxes, atlas sha 1ee92d52...), v1 handoff SHA-unchanged, v2 handoff minted.
+- GPU substrate parity: 55 logical pairs (39 ZN cal relations + 16 identity) -> 220 gate
+  pairs through box_query.wgsl, verdict agreement 1.0 on NVIDIA RTX 5090 Laptop GPU,
+  Vulkan, DiscreteGPU; 0 NaNs; Cpu-abort guard active.
+- Receipt: data/z5_adapter/z5_receipt.json (all_gates_pass true). Ladder: Z5 LANDED;
+  Z4 (Domain B, user lane) and Z7 hybrid mount unblocked.

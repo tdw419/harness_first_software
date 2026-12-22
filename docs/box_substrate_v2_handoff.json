@@ -1,0 +1,25 @@
+{
+  "artifact": "geos_boxes_v2.rts.png",
+  "mode": "B (versioned inductive atlas \u2014 fresh nomic-embed-text -> R^32 frame)",
+  "scope": "zeroneg_only (Option C, operator GO 2026-12-22)",
+  "promoted_arm": "flag_only",
+  "union_k": 2,
+  "side": 512,
+  "capacity_boxes": 4096,
+  "n_texts": 1596,
+  "n_boxes": 3192,
+  "export_scope": "zeroneg_only (said raw_polar e_pos=heard; meant/heard meant_only)",
+  "atlas_sha256": "1ee92d527d498a6743800c84a37f245a990492c9fbf943c733578d5d13405caf",
+  "adapter_weights_sha256": "a77bc5cd51a9c4d4a5713eda58acc5f07a7dc71c7bec5c8c63f406f5af463595",
+  "embedding_cache_sha256": "3865fd4aee770ef0e2b4e4879dc7acca1e51f78dbf5c15bc30b08c06944939eb",
+  "calibration": {
+    "tau_contain": 0.21,
+    "tau_overlap": 0.07,
+    "receipt": "data/z5_adapter/calibration_receipt.json"
+  },
+  "box_layout": "text_i occupies 2 consecutive 64-float slots = 128 RGBA pixels along Hilbert d2xy (box_substrate.pack_atlas); concept = UNION of its K boxes (containment = max cross-pair)",
+  "threshold_application": "callers apply (tau_contain, tau_overlap) over raw [contain, overlap] floats \u2014 box_substrate.py and box_query.wgsl remain SHA-pinned and unmutated",
+  "v1_handoff_untouched": true,
+  "v1_handoff_sha256_before": "1b9a087e308606772dc39ea04d5c45578e44b6f1fd40b4b2ad68d0a3a6043419",
+  "minted_utc": "2026-12-22T16:20:22Z"
+}
