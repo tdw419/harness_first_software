@@ -1,9 +1,10 @@
-# Self-Hosting & Boot Master Charter — DRAFT (awaiting operator GO to transfer to the geometry_os_glyph lane)
+# Self-Hosting & Boot Master Charter (authoring mirror — canonical copy in geometry_os_glyph lane)
 
-- **Status:** DRAFT — authored 2026-12-22 in harness_first_software as an
-  adjudication follow-up. NOT wired into `geometry_os_glyph`'s queue or
-  charter. Existing rungs in that lane are untouched (HC#27 law: never
-  mutate existing rungs).
+- **Status:** TRANSFERRED 2026-12-22 (operator GO) — canonical copy now
+  lives at `geometry_os_glyph/.factory/SELF_HOSTING_BOOT_CHARTER.md`
+  (lane commit `208593c7`); this harness copy is the authoring mirror.
+  Rung creation deferred to the lane's machinery per HC#27 (rung462 was in
+  flight at transfer; queue_state and decision_log untouched).
 - **Verified premises** (checked against the lane's own receipts on
   2026-12-22): rung449 LANDED (`fa367569`, WM nested-app KEY routing),
   rung450 LANDED (`dc739266`, `verify_tile` headless boot+input+readback
