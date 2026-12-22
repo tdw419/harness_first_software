@@ -59,13 +59,17 @@ atlas and apps are compiled `.rts.png` executables. Two active fronts:
 
 ```bash
 pytest -q                                   # expect 546 passed
-python -m harness_first.pipeline.z5_run \
-  Z5_SCOPE=zeroneg                          # re-lands Z5 gates (~40s, needs wgpu)
-../flashx/../hermes/scripts/check_ticket.py --self-test   # SELFTEST PASS
+# Z5 scoped re-landing (~40s): training runs in the .venv-train torch env;
+# the GPU gate leg shells out to the system python3 with wgpu.
+Z5_SCOPE=zeroneg PYTHONPATH=src .venv-train/bin/python -m harness_first.pipeline.z5_run
+# flashx lane ticket machinery (operator-local tooling — NOT in this public repo):
+python3 ~/.hermes/scripts/check_ticket.py --self-test   # SELFTEST PASS
 ```
 
-Z3 parity receipt: 710/710 CPU↔Vulkan, worst delta 7.1054e-15. No RTX GPU
-required for development — llvmpipe RED path reproduces parity.
+Z3 parity receipt: 710/710 CPU↔Vulkan, worst delta 7.1054e-15 (RTX 5090).
+No discrete GPU is required for CPU/stdlib development — llvmpipe verifies
+that the RED CPU-abort guard fires; hardware-Vulkan parity receipts require
+a real Vulkan GPU.
 
 ## How work flows
 
