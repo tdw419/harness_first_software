@@ -1,0 +1,22 @@
+{
+  "artifact": "z4_compiler_ab",
+  "x-store-role": "eval_only_never_train",
+  "seed": 616619600,
+  "n_items": 50,
+  "n_negated_constraint": 25,
+  "n_omission_prohibition": 25,
+  "n_sealed_true": 25,
+  "n_sealed_false": 25,
+  "per_law": {
+    "containment": 10,
+    "disjointness": 10,
+    "pinning": 10,
+    "lod_zoom": 10,
+    "capability_band": 10
+  },
+  "raw_has_negation_count": 50,
+  "overlap_with_existing_eval_fps": 0,
+  "corpus_sha256": "f2d97848def86fe6dccc4e461f366b6f85e539261ee59ad0575893c1a07fff25",
+  "sealed_by": "harness_first.pipeline.spatial_oracle.evaluate_scenario",
+  "built_utc": "2026-12-23T19:44:07Z"
+}
