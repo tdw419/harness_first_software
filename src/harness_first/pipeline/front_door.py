@@ -423,6 +423,73 @@ def validate_witness_claim(
     return ir
 
 
+# ---------------------------------------------------------------------------
+# Domain A — box_query route (Z7 hybrid mount; GPU atlas semantic verdicts)
+#
+# Strictly disjoint from Domain B spatial_action: no rects, no laws, no
+# workspace/peer geometry. box_query resolves relations between SEMANTIC
+# TEXTS against the mounted Z5 atlas (data/z5_adapter) via box_query.wgsl,
+# parity-checked per call against the frozen host hard judges; a GPU/host
+# mismatch or unknown text abstains (fail-closed) INSIDE the verdict dict.
+# ---------------------------------------------------------------------------
+
+_BOX_QUERY_RELATIONS = frozenset({"contains", "contained_in", "disjoint", "overlaps"})
+
+
+def validate_box_query(payload: Mapping[str, Any]) -> dict[str, Any]:
+    """Validate a ``box_query`` payload (closed schema, Domain A texts only)."""
+    route = "box_query"
+    _check_closed_keys(
+        payload,
+        required=frozenset({"route", "subject", "relation", "object"}),
+        context="box_query",
+        route=route,
+    )
+    ir: dict[str, Any] = {"route": route}
+    for key in ("subject", "object"):
+        val = payload[key]
+        if not isinstance(val, str) or not val.strip():
+            raise FrontDoorError(
+                "schema_rejected", f"box_query.{key} must be a non-empty string", route=route
+            )
+        ir[key] = val.strip()
+    if payload["relation"] not in _BOX_QUERY_RELATIONS:
+        raise FrontDoorError(
+            "schema_rejected",
+            f"box_query.relation must be one of {sorted(_BOX_QUERY_RELATIONS)}",
+            route=route,
+        )
+    ir["relation"] = payload["relation"]
+    return ir
+
+
+_BOX_QUERY_MOUNT: Any = None  # lazy Z7Mount singleton (GPU-backed, built once)
+
+
+def get_box_query_mount() -> Any:
+    """Build the Z7Mount singleton on first use.
+
+    Raises (FileNotFoundError / RuntimeError) if the Z5 landing artifacts or
+    the ZeroNeg corpus are absent — callers must treat that as a judge
+    failure, never guess verdicts.
+    """
+    global _BOX_QUERY_MOUNT
+    if _BOX_QUERY_MOUNT is None:
+        from harness_first.pipeline import z7_mount as z7m
+
+        idx = z7m.ART / "atlas_index.json"
+        if not idx.exists():
+            z7m.build_index(idx)  # torch-free; needs the zeroneg corpus files
+        _BOX_QUERY_MOUNT = z7m.Z7Mount(idx)
+    return _BOX_QUERY_MOUNT
+
+
+def _box_query_default_verdict(ir: Mapping[str, Any]) -> dict[str, Any]:
+    """Default Domain A executor: Z7Mount.query on the mounted atlas."""
+    mount = get_box_query_mount()
+    return mount.query(ir["subject"], ir["relation"], ir["object"])
+
+
 @dataclass(frozen=True)
 class FrontDoorDecision:
     """Immutable outcome of a single Front-Door validation + optional Judge call."""
@@ -554,10 +621,13 @@ class FrontDoorRouter:
                 ir = validate_spatial_action(payload)
             elif route == "witness_claim":
                 ir = validate_witness_claim(payload, allowed_witness_ids=allowed_witness_ids)
+            elif route == "box_query":
+                ir = validate_box_query(payload)
             else:
                 raise FrontDoorError(
                     "schema_rejected",
-                    f"unsupported route {route!r} (expected 'spatial_action' or 'witness_claim')",
+                    f"unsupported route {route!r} "
+                    "(expected 'spatial_action', 'witness_claim', or 'box_query')",
                     route=str(route) if route is not None else None,
                 )
         except FrontDoorError as exc:
@@ -587,6 +657,19 @@ class FrontDoorRouter:
                 return decision
         elif route == "spatial_action":
             verdict = evaluate_scenario(ir)
+        elif route == "box_query":
+            try:
+                verdict = _box_query_default_verdict(ir)
+            except Exception as exc:  # noqa: BLE001 — missing artifacts / GPU abort
+                decision = FrontDoorDecision(
+                    status="judge_error",
+                    route=route,
+                    ir=ir,
+                    error_code="judge_error",
+                    detail=f"{type(exc).__name__}: {exc}",
+                )
+                self.metrics.record(decision)
+                return decision
 
         decision = FrontDoorDecision(status="ok", route=route, ir=ir, verdict=verdict)
         self.metrics.record(decision)
