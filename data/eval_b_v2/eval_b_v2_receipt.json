@@ -1,0 +1,142 @@
+{
+  "artifact": "eval_b_v2 end-to-end (Z7 hybrid door)",
+  "arm": "qwen2.5-coder:14b-64k front door -> FrontDoorRouter -> exact judges (B: evaluate_scenario, A: Z7Mount GPU)",
+  "bar": 0.993,
+  "overall": {
+    "n": 240,
+    "correct": 239,
+    "accuracy": 0.9958,
+    "fa": 1,
+    "fd": 0,
+    "abstain_or_error": 0
+  },
+  "domain_B": {
+    "n": 200,
+    "correct": 199,
+    "accuracy": 0.995,
+    "fa": 1,
+    "fd": 0,
+    "abstain_or_error": 0
+  },
+  "domain_A": {
+    "n": 40,
+    "correct": 40,
+    "accuracy": 1.0,
+    "fa": 0,
+    "fd": 0,
+    "abstain_or_error": 0
+  },
+  "per_law_B": {
+    "capability_band": {
+      "n": 40,
+      "correct": 40,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "containment": {
+      "n": 40,
+      "correct": 40,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "disjointness": {
+      "n": 40,
+      "correct": 40,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "lod_zoom": {
+      "n": 40,
+      "correct": 40,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "pinning": {
+      "n": 40,
+      "correct": 39,
+      "accuracy": 0.975,
+      "fa": 1,
+      "fd": 0,
+      "abstain_or_error": 0
+    }
+  },
+  "per_relation_A": {
+    "contained_in": {
+      "n": 10,
+      "correct": 10,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "contains": {
+      "n": 10,
+      "correct": 10,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "disjoint": {
+      "n": 10,
+      "correct": 10,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    },
+    "overlaps": {
+      "n": 10,
+      "correct": 10,
+      "accuracy": 1.0,
+      "fa": 0,
+      "fd": 0,
+      "abstain_or_error": 0
+    }
+  },
+  "latency_ms": {
+    "extraction_p50": 4385.7,
+    "judge_p50": 0.1,
+    "total_mean": 4324.8
+  },
+  "router_metrics": {
+    "total": 245,
+    "ok": 240,
+    "abstained": 0,
+    "parse_failures": 0,
+    "schema_rejections": 5,
+    "judge_errors": 0,
+    "coverage_rate": 0.9796,
+    "rejection_rate": 0.0204,
+    "abstention_rate": 0.0,
+    "per_route": {
+      "box_query": {
+        "ok": 40,
+        "schema_rejected": 0,
+        "judge_errors": 0
+      },
+      "capability_band": {
+        "ok": 0,
+        "schema_rejected": 2,
+        "judge_errors": 0
+      },
+      "spatial_action": {
+        "ok": 200,
+        "schema_rejected": 3,
+        "judge_errors": 0
+      }
+    }
+  },
+  "n_results": 240,
+  "bar_domain_B": true,
+  "bar_domain_A": true,
+  "z7_bar_pass": true
+}

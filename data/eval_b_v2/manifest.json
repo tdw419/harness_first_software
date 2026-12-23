@@ -1,0 +1,26 @@
+{
+  "artifact": "eval_b_v2",
+  "x-store-role": "eval_only_never_train",
+  "seed": 12513049,
+  "n_domain_b": 200,
+  "n_domain_a": 40,
+  "domain_a_source": "zeroneg TRAIN rows only (leak law: cal/blind never read)",
+  "phrasing_families": [
+    "canonical",
+    "affirmative_canonical",
+    "conversational",
+    "declarative_spec",
+    "imperative_audit",
+    "nested_clause"
+  ],
+  "laws": [
+    "capability_band",
+    "containment",
+    "disjointness",
+    "lod_zoom",
+    "pinning"
+  ],
+  "sealed_by": "evaluate_scenario (B) / frozen host hard judges at tau 0.21/0.07 (A)",
+  "builder": "harness_first.pipeline.eval_b_v2.build_corpus",
+  "built_utc": "2026-12-23T00:48:58Z"
+}
