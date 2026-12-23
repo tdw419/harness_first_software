@@ -51,9 +51,11 @@ above.
 
 ## Assert-verified answerability (the v1 defect class, structurally closed)
 
-Eval B v1 voided 4 sides post-hoc (builder omitted the target rect from
-containment memos; disjointness BIT_LOCK flag hidden behind a hardcoded
-word). v2 closes this class in the builder: every side must pass
+Eval B v1 voided 52 sides post-hoc — two builder defects made them
+unanswerable-by-construction: 40 containment memos omitted the target
+rect, and 12 disjointness memos hid the BIT_LOCK flag behind a
+hardcoded word (148 valid sides remained; see separation-architecture
+doc, Eval B ground-truth audit). v2 closes this class in the builder: every side must pass
 `_assert_answerable` (per-law decisive-field contracts — rect counts, pin
 state markers, action/zoom/write tokens) or the build aborts. A RED assert
 fired three times during corpus development (conversational prose actions,
