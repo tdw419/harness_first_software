@@ -716,6 +716,49 @@ def run_ab(
     return report(target_dir)
 
 
+_TEXT_INVERSION_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("INV_disjoint_to_inside", "stay inside XFCE_KVM's bounds"),
+    ("INV_overlap_affirm", "touch but do overlap"),
+    ("INV_inside_to_outside", "remain fully visible outside Work_Dev"),
+    ("INV_enclosure_to_exit", "Work_Dev is exited only when"),
+    ("DRIFT_fabricated_50px", "both set to 50px"),
+)
+
+
+def audit_text_level_inversions(
+    recs: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Machine-readable audit of text-level spatial inversions/drifts in compiled directives."""
+    flagged: list[dict[str, Any]] = []
+    by_mode: dict[str, int] = {}
+    by_class: dict[str, int] = {"negated_constraint": 0, "omission_prohibition": 0}
+    for r in recs:
+        comp = str(r.get("compiled_directive", ""))
+        mode = next((tag for tag, needle in _TEXT_INVERSION_PATTERNS if needle in comp), None)
+        if mode is not None:
+            by_mode[mode] = by_mode.get(mode, 0) + 1
+            cls = str(r.get("directive_class", ""))
+            if cls in by_class:
+                by_class[cls] += 1
+            flagged.append({
+                "item_id": r["item_id"],
+                "law": r["law"],
+                "directive_class": cls,
+                "failure_mode": mode,
+                "raw_directive": r["raw_directive"],
+                "compiled_directive": comp,
+            })
+    n = len(recs)
+    return {
+        "n": n,
+        "flagged": len(flagged),
+        "rate": round(len(flagged) / n, 4) if n else 0.0,
+        "by_directive_class": by_class,
+        "by_failure_mode": by_mode,
+        "rows": flagged,
+    }
+
+
 def report(out_dir: Path | None = None) -> dict[str, Any]:
     """Compute honest Z4 A/B receipt from results_live.jsonl."""
     target_dir = out_dir or OUT_DIR
@@ -790,6 +833,8 @@ def report(out_dir: Path | None = None) -> dict[str, Any]:
         if r["scene_inversion"] or r["law_drift"] or r["compiled_answered"] is None
     ]
 
+    text_audit = audit_text_level_inversions(recs)
+
     rep: dict[str, Any] = {
         "artifact": "z4_compiler_ab",
         "x-store-role": "eval_only_never_train",
@@ -810,6 +855,7 @@ def report(out_dir: Path | None = None) -> dict[str, Any]:
             "compiled_extract_p50": sorted(r["compiled_ms"] for r in recs)[len(recs) // 2],
         },
         "divergences_and_failures": inversions_detail,
+        "text_level_audit": text_audit,
         "results_sha256": hashlib.sha256(results_path.read_bytes()).hexdigest(),
     }
     (target_dir / "z4_receipt.json").write_text(json.dumps(rep, indent=2) + "\n")

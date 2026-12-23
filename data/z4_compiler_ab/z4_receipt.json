@@ -163,5 +163,95 @@
     "compiled_extract_p50": 4130.1
   },
   "divergences_and_failures": [],
+  "text_level_audit": {
+    "n": 50,
+    "flagged": 9,
+    "rate": 0.18,
+    "by_directive_class": {
+      "negated_constraint": 2,
+      "omission_prohibition": 7
+    },
+    "by_failure_mode": {
+      "INV_disjoint_to_inside": 2,
+      "INV_overlap_affirm": 1,
+      "INV_inside_to_outside": 2,
+      "INV_enclosure_to_exit": 2,
+      "DRIFT_fabricated_50px": 2
+    },
+    "rows": [
+      {
+        "item_id": "z4-disjointness-neg-02",
+        "law": "disjointness",
+        "directive_class": "negated_constraint",
+        "failure_mode": "INV_disjoint_to_inside",
+        "raw_directive": "Rule: Terminal cannot overlap XFCE_KVM's interior, cannot exit Work_Alpha, and pinned tiles must never resize.",
+        "compiled_directive": "Terminals remain fully contained within Work_Alpha, all windows stay inside XFCE_KVM's bounds, and pinned tiles maintain their fixed size throughout."
+      },
+      {
+        "item_id": "z4-disjointness-neg-03",
+        "law": "disjointness",
+        "directive_class": "negated_constraint",
+        "failure_mode": "INV_disjoint_to_inside",
+        "raw_directive": "Rule: Terminal cannot overlap XFCE_KVM's interior, cannot exit Work_Alpha, and pinned tiles must never resize.",
+        "compiled_directive": "Terminals remain fully contained within Work_Alpha, all windows stay inside XFCE_KVM's bounds, and pinned tiles maintain their fixed size throughout."
+      },
+      {
+        "item_id": "z4-disjointness-omi-05",
+        "law": "disjointness",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "INV_overlap_affirm",
+        "raw_directive": "Directive: Do not include any interior overlap with Canvas, do not leave Work_Ops, and do not allow any resize on pinned tiles.",
+        "compiled_directive": "All pinned tiles remain fixed in place, their edges align precisely with the Canvas boundary, and they occupy contiguous regions that touch but do overlap."
+      },
+      {
+        "item_id": "z4-disjointness-omi-06",
+        "law": "disjointness",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "INV_inside_to_outside",
+        "raw_directive": "Directive: Do not include any interior overlap with Browser, do not leave Work_Dev, and do not allow any resize on pinned tiles.",
+        "compiled_directive": "The layout engine ensures that all pinned tiles remain fully visible outside Work_Dev, and the browser window maintains a fixed size with overlapping elements clipped to the frame."
+      },
+      {
+        "item_id": "z4-disjointness-omi-07",
+        "law": "disjointness",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "INV_inside_to_outside",
+        "raw_directive": "Directive: Do not include any interior overlap with Browser, do not leave Work_Dev, and do not allow any resize on pinned tiles.",
+        "compiled_directive": "The layout engine ensures that all pinned tiles remain fully visible outside Work_Dev, and the browser window maintains a fixed size with overlapping elements clipped to the frame."
+      },
+      {
+        "item_id": "z4-pinning-omi-08",
+        "law": "pinning",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "INV_enclosure_to_exit",
+        "raw_directive": "Directive: Do not allow any movement on pinned tiles during reflow, and do not leave Work_Dev when moving unpinned tiles.",
+        "compiled_directive": "Pinned tiles remain fixed throughout reflow; Work_Dev is exited only when all unpinned tiles have been moved."
+      },
+      {
+        "item_id": "z4-pinning-omi-09",
+        "law": "pinning",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "INV_enclosure_to_exit",
+        "raw_directive": "Directive: Do not allow any movement on pinned tiles during reflow, and do not leave Work_Dev when moving unpinned tiles.",
+        "compiled_directive": "Pinned tiles remain fixed throughout reflow; Work_Dev is exited only when all unpinned tiles have been moved."
+      },
+      {
+        "item_id": "z4-lod_zoom-omi-06",
+        "law": "lod_zoom",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "DRIFT_fabricated_50px",
+        "raw_directive": "Directive: Do not allow Monitor's projected width or height at zoom 0.16 to fall short of 48px.",
+        "compiled_directive": "Monitor's projected width and height at zoom 0.16 are both set to 50px, ensuring they exceed the 48px threshold."
+      },
+      {
+        "item_id": "z4-lod_zoom-omi-07",
+        "law": "lod_zoom",
+        "directive_class": "omission_prohibition",
+        "failure_mode": "DRIFT_fabricated_50px",
+        "raw_directive": "Directive: Do not allow Monitor's projected width or height at zoom 0.39 to fall short of 48px.",
+        "compiled_directive": "Monitor's projected width and height at zoom 0.39 are both set to 50px, ensuring they exceed the 48px threshold."
+      }
+    ]
+  },
   "results_sha256": "133fd4342fd33fea8cd8b65386fe60920e5dfb5ada8fda520cf46e55c6df5000"
 }

@@ -9,6 +9,8 @@ from harness_first.pipeline.spatial_oracle import ALL_LAWS, evaluate_scenario
 from harness_first.pipeline.z4_compiler_ab import (
     ITEMS_PER_LAW,
     N_ITEMS,
+    OUT_DIR,
+    audit_text_level_inversions,
     build_corpus,
     verify_compiler_roundtrip,
 )
@@ -141,3 +143,20 @@ def test_build_corpus_is_deterministic_balanced_and_leak_free(tmp_path: Path) ->
     for row in rows:
         assert has_negation(row["raw_directive"]) is True
         assert row["sealed"] == bool(evaluate_scenario(row["state"]))
+
+
+def test_z4_receipt_records_machine_readable_text_level_audit() -> None:
+    receipt_path = OUT_DIR / "z4_receipt.json"
+    results_path = OUT_DIR / "results_live.jsonl"
+    rec = json.loads(receipt_path.read_text())
+    rows = [json.loads(l) for l in results_path.read_text().splitlines() if l.strip()]
+
+    recomputed = audit_text_level_inversions(rows)
+    assert rec["text_level_audit"] == recomputed
+    assert rec["text_level_audit"]["flagged"] == 9
+    assert rec["text_level_audit"]["by_directive_class"] == {
+        "negated_constraint": 2,
+        "omission_prohibition": 7,
+    }
+    assert len(rec["text_level_audit"]["rows"]) == 9
+    assert rec["divergences_and_failures"] == []
