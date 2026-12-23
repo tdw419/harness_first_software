@@ -82,3 +82,53 @@
 - Push/publish of anything produced here is the operator's external line.
 - Every stage's failure lands verbatim as a measured boundary (the Z5
   pattern), never as a silent scope cut.
+
+## Amendment A — Framebuffer Primary (adjudicated 2026-12-22, relay verified)
+
+Premises verified against the live tree (Hermes adjudication pass):
+
+- `glyph_vm_desktop.rs:796-825`: every frame is CPU-composed —
+  `compose_frame()` builds the RGBA buffer in host RAM, then
+  `queue.write_texture()` uploads it over PCIe before the GPU blit to the
+  swapchain. Confirmed in the 6,410-line file.
+- Overlays receipted and live: rung386 `box_tile_present` (:613/:880),
+  rung414 `mounted_tile_present` (:624/:913), rung402
+  `MountedTileRegistry`, rung275 `texture_2d_array` (3 files).
+- `compositor_rung33_drm.rs` exists (DRM lineage for Step 2).
+- Hilbert square-2^k requirement confirmed (`box_substrate.pack_atlas`
+  power-of-2 assert + `d2xy`; `box_query.wgsl` `hilbert_offset`).
+- MEASURED (RTX 5090 Laptop / Vulkan 595.112.07 / wgpu 0.28):
+  `max-texture-dimension-2d = 32768` (4 GiB per single 2D texture),
+  `max-texture-array-layers = 2048`. NOTE: the relay's "16384 ceiling" is
+  wrong for this hardware — but its conclusion stands: no single 2D image
+  holds VRAM; working memory stays on texture arrays / storage buffers.
+
+Laws:
+
+- **FB1 — GPU owns 100% of framebuffer pixels.** CPU keeps only HID input
+  → GPU mailbox, command-buffer kick, and vsync/page-flip. The per-frame
+  `compose_frame()`/`write_texture()` path is REMOVED, not extended
+  (rung435 LEG7 law: compositor lives in a new module).
+- **FB2 — container naming law.** Cartridges stay power-of-2 Hilbert
+  `.rts.png` (code+state truth). The display framebuffer is linear at
+  native screen aspect and is named `framebuffer.png` — NEVER
+  `framebuffer.rts.png` (`.rts.png` is reserved for Hilbert-mapped
+  executable cartridges).
+- **FB3 — monolith snapshots gated.** A `vram.rts.png`-class whole-VRAM
+  image is allowed only as an explicit cold-boot / hibernate pack with a
+  pinned layout spec + SHA + gate (matches Stage 4). Live OS stays modular
+  (per-app SHA, Capability-Band isolation, hot-swap).
+- **FB4 — evidence law survives the port.** The WGSL compositor must emit
+  readback parity evidence against the legacy CPU-composed frame BEFORE
+  the CPU path is deleted (RED-first; canvas-dump style census). The
+  current CPU compose path is also the OS's visual-census surface — the
+  receipt culture moves into the shader, it is not dropped.
+
+Steps (rung creation deferred to lane machinery per HC#27; rung462 in
+flight at amendment time):
+
+- **A1 — zero-copy WGSL compositor** (new module): tenant VRAM canvases →
+  single compositor pass → swapchain, with FB4 parity vs legacy frame.
+- **A2 — direct scanout**: DRM-KMS/GBM (or VK_KHR_display) presentation
+  inside the Stage 4 boot image; exit gate = scripted boot log + census
+  dumps, no X11/Wayland.
